@@ -1,0 +1,20 @@
+#!/bin/bash
+# op-sa: run a 1Password CLI command as this Mini's service account (e.g. `op-sa item list`,
+# `op-sa item delete <id> --archive`). Refuses anything that would print a secret value.
+set -euo pipefail
+# `op-sa fields <item>`: the item's field LABELS and types (to write op:// pointers); never values.
+if [ "${1:-}" = "fields" ]; then
+  set -- __fields "${2:?usage: op-sa fields <item>}"
+fi
+case " $* " in *" read "*|*"--reveal"*|*" inject "*|*" run "*) echo "op-sa: refused (would print secret values; use op-env)" >&2; exit 77 ;; esac
+[ "${1:-}" = "item" ] && [ "${2:-}" = "get" ] && { echo "op-sa: refused (item get; use op-items for titles)" >&2; exit 77; }
+TOKFILE="$HOME/.op/service-account.env"
+OP="$(for c in "$HOME/.local/bin/op" /opt/homebrew/bin/op; do [ -x "$c" ] && { echo "$c"; break; }; done)"
+OP_SERVICE_ACCOUNT_TOKEN="$(sed -n 's/^OP_SERVICE_ACCOUNT_TOKEN=//p' "$TOKFILE")"
+export OP_SERVICE_ACCOUNT_TOKEN
+if [ "$1" = "__fields" ]; then
+  V="${OP_VAULT:-$("$OP" vault list --format json | /usr/bin/python3 -c 'import sys,json; print(json.load(sys.stdin)[0]["id"])')}"
+  "$OP" item get "$2" --vault "$V" --format json | /usr/bin/python3 -c 'import sys,json; d=json.load(sys.stdin); print("vault:", d["vault"]["name"], "| item:", d["title"]); [print("  "+(f.get("label") or f["id"]), "("+f["type"]+")") for f in d.get("fields",[])]'
+  exit
+fi
+exec "$OP" "$@"

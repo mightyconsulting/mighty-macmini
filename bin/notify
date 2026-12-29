@@ -1,0 +1,42 @@
+#!/bin/bash
+# notify "<text>": tell the owner something about this Mini. Used by the watchdog and the worktree sweeper.
+# Sends to every place that is set up: Slack, email, or the free ntfy app on their phone (https://ntfy.sh).
+# With none, it shows a normal notification on the Mini's own screen. (--only slack|email: just that one, for a test.)
+#
+# Slack and email are set with ~/system/bin/alerts-set. ~/.mighty/.env says where their keys are in 1Password (or holds them, for
+# someone without it), readable by the owner only and never in the backup. If 1Password doesn't answer, the alert shows on the Mini's screen. NTFY_TOPIC is in ~/system/notify.conf. Anyone who knows the topic can read what goes there, so the topic
+# is a long random name and messages never hold anything private.
+set -uo pipefail
+KEYS="$HOME/.mighty/.env"
+if [ -z "${MIGHTY_KEYS:-}" ] && grep -qs '=op://' "$KEYS"; then
+  MIGHTY_KEYS=1 "$HOME/system/bin/op-env" --env-file="$KEYS" -- "$0" "$@" && exit 0
+  [ "${1:-}" != --only ] || exit 1
+  MIGHTY_KEYS=none
+fi
+only=""; [ "${1:-}" = --only ] && { only="$2"; shift 2; }
+[ -n "${1:-}" ] || { echo 'usage: notify "<text>"' >&2; exit 64; }
+CONF="$HOME/system/notify.conf"; [ -r "$CONF" ] && . "$CONF"
+key() { local v; v="$(sed -n "s/^$1=//p" "$KEYS" 2>/dev/null | tail -1)"; case "$v" in op://*) [ "${MIGHTY_KEYS:-}" = 1 ] && printf '%s' "${!1:-}" ;; *) printf '%s' "$v" ;; esac; }
+quoted() { printf '%s' "$1" | sed 's/[\\"]/\\&/g'; }      # for curl's config, so no key is ever on a command line
+wanted() { [ -z "$only" ] || [ "$only" = "$1" ]; }
+tried=0; sent=0
+try() { tried=1; if "$@"; then sent=1; else echo "notify: $1 failed" >&2; fi; }
+
+to_slack() { case "$hook" in https://hooks.slack.com/*) ;; *) return 1 ;; esac
+  jq -n --arg t "$text" '{text:$t}' | curl -fsS -m 20 -o /dev/null -K <(printf 'url = "%s"\n' "$(quoted "$hook")") -H 'Content-Type: application/json' --data-binary @-; }
+to_email() {
+  local to pass; to="$(key ALERT_EMAIL_TO)"; pass="$(key ALERT_EMAIL_PASSWORD)"
+  case "$(key ALERT_EMAIL_SERVER)" in *smtp.gmail.com*) pass="${pass// /}" ;; esac      # Google shows it with spaces
+  printf 'From: Your Mac mini <%s>\nTo: <%s>\nSubject: Your Mac mini\nDate: %s\nMIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\n\n%s\n' \
+    "$user" "$to" "$(LC_ALL=C date '+%a, %d %b %Y %H:%M:%S %z')" "$text" | sed $'s/$/\r/' \
+    | curl -fsS -m 30 -o /dev/null -K <(printf 'user = "%s:%s"\n' "$(quoted "$user")" "$(quoted "$pass")") \
+        --ssl-reqd --url "$(key ALERT_EMAIL_SERVER)" --mail-from "$user" --mail-rcpt "$to" -T -; }
+to_ntfy() { curl -fsS -m 20 -H "Title: Your Mac mini" --data-raw "$text" "https://ntfy.sh/$NTFY_TOPIC" -o /dev/null; }
+
+text="$1"; hook="$(key SLACK_WEBHOOK_URL)"; user="$(key ALERT_EMAIL_USER)"
+[ -n "$hook" ] && wanted slack && try to_slack
+[ -n "$user" ] && wanted email && try to_email
+[ -n "${NTFY_TOPIC:-}" ] && wanted ntfy && try to_ntfy
+if [ $tried = 1 ]; then [ $sent = 1 ]; exit; fi
+[ -z "$only" ] || exit 1
+exec osascript -e 'on run a' -e 'display notification (item 1 of a) with title "Mighty MacMini"' -e 'end run' "$text"

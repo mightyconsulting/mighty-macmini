@@ -1,0 +1,61 @@
+# ~/system: this Mac mini
+
+How this machine is set up. Read it first when the work is about the Mini rather than a project.
+Set up ${DATE} with Mighty MacMini, from `${REPO}`. Running its `setup.sh` again is safe; `setup.sh check` tests everything.
+
+After an update, new versions of the rules can sit next to the owner's as `~/.claude/CLAUDE.mighty.md` or `~/system/CLAUDE.mighty.md`. When the owner says "update my rules", bring in
+what is new, keep what they changed or added, tell them what changed, and remove the extra file.
+
+**Measure, don't remember.** Which version runs, whether the bridge is up, what is installed: each gets a command.
+(`claude --version` says what is installed. What a session is running is the path shown by `ps`.)
+
+## The bridge
+
+- `com.mighty.bridge` (launchd) runs `claude remote-control` in `~/code`, for up to 16 sessions. It is how the owner's phone and
+  laptop reach this Mini. It starts when the owner's account logs in, and restarts if it dies.
+- It needs `~/code` marked as trusted in `~/.claude.json`, or it stops with "Workspace not trusted". The setup does that.
+- Logs: `~/Library/Logs/mighty-bridge.{out,err}.log`.
+- **Claude never stops, reloads or edits it.** That ends every live session. A person restarts it, in Terminal at the Mini or over
+  Screen Sharing: `~/system/bin/restart-bridge.sh`.
+
+## The Claude sign-in runs out about every 4 weeks
+
+- **Before it does** (the watchdog warns 3 days ahead): run `~/system/bin/renew-login.sh start`, send the owner the link, and when they paste the
+  code back run `~/system/bin/renew-login.sh code '<code>'`. No restart. That code works once, so it is fine in the chat.
+- **After it did,** no session can start. The owner runs `claude auth login` at the Mini or over Screen Sharing, then `restart-bridge.sh`.
+- `~/system/bin/renew-login.sh status` shows the date.
+
+## The password manager (1Password)
+
+- The Mini reads one vault through a service account. Its token is in `~/.op/service-account.env`, readable by the owner only.
+- `op-items` lists what is in the vault (names only). `op-sa fields <item>` lists an item's fields. `op-env` runs a command with
+  secrets filled in. `op-vaultify.mjs <file> "<name>"` moves a plain `.env` into the vault and leaves pointers behind.
+  `op-set-token` stores a new token; the owner runs it and pastes the token where it can't be seen.
+- A `.env` with pointers starts with the line `# 1PASSWORD-POINTERS`; that line is what makes `node` and `npm` resolve it.
+- Another password manager: the owner stores its key with `keep-key <NAME>`, in `~/.mighty/.env.vault`. Load it only for the command
+  that needs it: `( set -a; . ~/.mighty/.env.vault; <command> )`.
+- 1Password's personal and family plans allow 1,000 reads and writes a day for all service accounts together.
+
+## Background jobs
+
+| Job | When | What |
+|---|---|---|
+| `com.mighty.watchdog` | every 5 minutes | Tells the owner when the bridge is down or the sign-in is about to run out. Never restarts anything. |
+| `com.mighty.backup` | every hour | Copies the rules, settings, Claude's memory and `~/system` to the private GitHub repo `mighty-backup`. Projects have their own repos. |
+| `com.mighty.worktree-sweeper` | nightly, 3:17 | Removes leftover worktrees whose work is already in main. Anything else is only listed, in `~/system/worktree-report.md`, with the `leftover/` branches older than 30 days. |
+| `com.mighty.log-rotate` | every hour | Keeps the bridge's logs from filling the disk. |
+
+Alerts go through `~/system/bin/notify`, to every place that is set up. Slack and email: the owner saves the key in the Mini's 1Password vault, and Claude runs
+`~/system/bin/alerts-set slack|email "<item>"`. The ntfy app: `NTFY_TOPIC` in `~/system/notify.conf`.
+
+## When only the owner can type it
+
+`~/system/bin/on-screen <command>` opens a Terminal window on the Mini's screen with the command already running, such as `on-screen ~/system/bin/op-set-token`.
+That is for the one key that connects 1Password. Any other key, the owner saves in the Mini's vault from any device. `open <link or file>` puts a page, an installer or a settings window on that screen too.
+
+## Known traps
+
+- **Desktop, Documents, Downloads:** macOS can hold a program forever on these while it waits for someone to click Allow. Keep work in `~/code`.
+- **Folders synced by Dropbox, iCloud or Google Drive** can do the same. Use the service's API, or have the owner copy the files into `~/code`.
+- **Over SSH, `claude auth status` says signed out** even when it isn't: the keychain is only open in the owner's own session. A sign-in done over
+  SSH lands in `~/.claude/.credentials.json`, which the bridge ignores. Sign in at the Mini or over Screen Sharing.

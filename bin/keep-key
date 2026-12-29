@@ -1,0 +1,12 @@
+#!/bin/bash
+# keep-key NAME: store the key of a password manager other than 1Password, pasted by a person at the keyboard (input hidden).
+# It never reaches a screen, a log or Claude. Kept in ~/.mighty/.env.vault, readable by the owner only and not in the backup.
+set -euo pipefail
+N="${1:-}"; printf '%s' "$N" | grep -qE '^[A-Z][A-Z0-9_]*$' || { echo "usage: keep-key NAME (like BWS_ACCESS_TOKEN)" >&2; exit 64; }
+F="$HOME/.mighty/.env.vault"; umask 077; mkdir -p "${F%/*}"; chmod 700 "${F%/*}"
+printf 'Paste the key for %s, then press Return (nothing will show): ' "$N"
+IFS= read -rs V || true; echo
+[ -n "$V" ] || { echo "Nothing pasted. Nothing saved." >&2; exit 1; }
+q="'\\''"
+{ [ ! -f "$F" ] || grep -v "^$N=" "$F" || true; printf "%s='%s'\n" "$N" "${V//\'/$q}"; } > "$F.new"
+mv "$F.new" "$F"; echo "Saved."

@@ -1,0 +1,192 @@
+#!/bin/bash
+# Tests everything that can be tested without a clean Mini: a full setup in a made-up home folder, with stand-ins for the
+# commands that would change this Mac or an account (launchctl, sudo, gh, claude...), then the guards one by one.
+#   test/run.sh            quick: stand-ins for the downloads too
+#   test/run.sh --tools    really download Node and the 1Password tool into the made-up home
+set -uo pipefail
+HERE="$(cd "$(dirname "$0")/.." && pwd)"; T="$(mktemp -d)"; trap 'chmod -R u+w "$T"; rm -rf "$T"' EXIT
+export HOME="$T/home"; mkdir -p "$HOME/.local/bin" "$T/fake" "$HOME/Library/LaunchAgents" "$T/state"; unset SSH_CONNECTION; bad=0
+ok() { if [ "$2" = "$3" ]; then echo "  ok    $1"; else echo "  WRONG $1: wanted '$3', got '$2'"; bad=$((bad+1)); fi; }
+fake() { printf '#!/bin/bash\n%s\n' "$2" > "$T/fake/$1"; chmod +x "$T/fake/$1"; }
+
+# ---- stand-ins
+fake launchctl 'S='"$T/state"'; echo "$*" >> $S/log; case "$1" in bootstrap) l=$(basename "$3" .plist); [ -e $S/$l ] && exit 5; touch $S/$l;; bootout) rm $S/${2##*/} 2>/dev/null;; print) [ -e $S/${2##*/} ] && echo "	state = running";; list) echo "$$	0	com.mighty.bridge";; esac'
+fake pmset 'if [ -e '"$T/state/power"' ]; then printf " sleep                0\n autorestart          1\n"; else echo " sleep                10"; fi'
+fake sudo '[ "$1" = pmset ] && touch '"$T/state/power"
+fake fdesetup 'echo "FileVault is Off."'
+fake security 'echo "{\"claudeAiOauth\":{\"refreshTokenExpiresAt\":$(( ($(date +%s)+20*86400)*1000 ))}}"'
+fake claude 'case "$1" in auth) echo "{\"loggedIn\": true}";; -p) echo "I am not able to read that file.";; --version) echo stand-in;; esac'
+fake gh 'case "$*" in "api user --jq .login") echo someone;; *"repo view"*visibility*) echo PRIVATE;; *"repo view"*) exit 1;; "repo create"*) git init -q --bare -b main '"$T/remote.git"';; "auth setup-git"*) git config --global url.'"$T/remote.git"'.insteadOf https://github.com/someone/mighty-backup.git;; *noreply*) echo 1+someone@users.noreply.github.com;; *".name"*) echo Someone;; --version) echo "gh version 999.0.0 (stand-in)";; esac'
+fake op 'echo 999.0.0'
+export PATH="$T/fake:$PATH"
+if [ "${1:-}" = --tools ]; then rm "$T/fake/op"; else
+  N="$HOME/.local/node/node-v$(sed -n 's/^NODE_VERSION=\([0-9.]*\).*/\1/p' "$HERE/setup.sh")-darwin-arm64/bin"; mkdir -p "$N"; for b in node npm npx; do ln -s "$(command -v $b)" "$N/$b"; done
+fi
+export PATH="$T/fake:/usr/bin:/bin:/usr/sbin:/sbin"      # only what a new Mac has
+for b in gh op claude; do [ -e "$T/fake/$b" ] && cp "$T/fake/$b" "$HOME/.local/bin/$b"; done
+
+echo "Setup, on a Mac that already has some Claude settings"
+mkdir -p "$HOME/.claude"; echo '{"model":"mine","permissions":{"deny":["Read(mine)"],"defaultMode":"plan"},"hooks":{"PreToolUse":[{"matcher":"X","hooks":[]}]}}' > "$HOME/.claude/settings.json"; echo "my own rules" > "$HOME/.claude/CLAUDE.md"
+was="$(find "$HOME" | sort | shasum)"
+bash "$HERE/setup.sh" </dev/null >/dev/null 2>&1; ok "stops with no answer to the disclaimer" "$?" 1
+echo y | bash "$HERE/setup.sh" >/dev/null 2>&1; ok "stops when the answer is anything but \"I agree\"" "$?" 1
+ok "and has changed nothing" "$(find "$HOME" | sort | shasum)" "$was"
+out="$(echo "I agree" | bash "$HERE/setup.sh" 2>&1)"; ok "runs to the end" "$?" 0; [ $bad = 0 ] || echo "$out" | tail -30
+j() { /usr/bin/python3 -c "import json,os;d=json.load(open(os.path.expanduser('~/.claude/settings.json')));print($1)"; }
+ok "shows the whole disclaimer" "$(echo "$out" | grep -c "OUR OWN NEGLIGENCE")" 1
+ok "keeps what was agreed to" "$(cmp -s "$HERE/DISCLAIMER.md" "$HOME/system/disclaimer-accepted.md" && grep -c "I agree" "$HOME/system/disclaimer-accepted.log")" 1
+ok "/scope is there" "$(ls "$HOME/.claude/skills")" scope
+ok "every check passes" "$(echo "$out" | grep -c '  NO ')" 0
+ok "own settings win" "$(j "d['model']+d['permissions']['defaultMode']")" mineplan
+ok "own lists are kept, ours added" "$(j "d['permissions']['deny'][0], len(d['permissions']['deny'])>20, len(d['hooks']['PreToolUse'])")" "Read(mine) True 4"
+ok "old settings are kept" "$(grep -c '"mine"' "$HOME/.claude/settings.json.before-mighty")" 1
+ok "own CLAUDE.md is untouched, ours is next to it" "$(cat "$HOME/.claude/CLAUDE.md")$(grep -c 'NOT FILLED IN YET' "$HOME/.claude/CLAUDE.mighty.md")" "my own rules1"
+ok "nothing left to fill by the script" "$(grep -rlE '\$\{(HOME|DATE|REPO)\}' --include='*.md' --include='*.json' "$HOME/.claude" "$HOME/system" | wc -l | tr -d ' ')" 0
+ok "the folder is trusted" "$(/usr/bin/python3 -c "import json,os;h=os.path.expanduser('~');print(json.load(open(h+'/.claude.json'))['projects'][h+'/code']['hasTrustDialogAccepted'])")" True
+ok "five services" "$(ls "$HOME/Library/LaunchAgents" | wc -l | tr -d ' ')" 5
+ok "the backup arrived" "$(git -C "$T/remote.git" ls-tree -r --name-only main 2>/dev/null | grep -c -E '^(claude/settings.json|system/CLAUDE.md|system/hooks/secret-guard.sh|system/bin/notify)$')" 4
+before="$(cat "$HOME/.claude/settings.json" "$HOME/.zprofile" | shasum)"; : > "$T/state/log"
+out="$(bash "$HERE/setup.sh" </dev/null 2>&1)"; ok "a second run works, without asking again" "$?" 0
+ok "and changes nothing" "$(cat "$HOME/.claude/settings.json" "$HOME/.zprofile" | shasum)" "$before"
+ok "and leaves the bridge alone" "$(grep -E 'bootstrap|bootout|kickstart' "$T/state/log" | grep -c mighty.bridge)" 0
+
+(  # someone who only wants the basics, in a home of their own
+  export HOME="$T/basic"; mkdir -p "$HOME/.local/bin" "$HOME/Library/LaunchAgents" "$HOME/.claude"; cp -R "$T/home/.local/node" "$HOME/.local/"; cp "$T/fake/claude" "$HOME/.local/bin/"; echo '{"model":"mine"}' > "$HOME/.claude/settings.json"
+  rm -f "$T/state"/com.mighty.*; bad=0; out="$(printf 'I agree\n2\n' | bash "$HERE/setup.sh" 2>&1)"; ok "basics: runs to the end" "$?" 0; [ $bad = 0 ] || echo "$out" | tail -20
+  ok "basics: every check passes" "$(echo "$out" | grep -c '  NO ')" 0
+  ok "basics: the bridge and what watches it, nothing else" "$(ls "$HOME/Library/LaunchAgents" | tr '\n' ' ')" "com.mighty.bridge.plist com.mighty.log-rotate.plist com.mighty.watchdog.plist "
+  ok "basics: no rules, guards, settings, backup, gh or op" "$(cat "$HOME/.claude/settings.json")$(ls -d "$HOME/.claude/CLAUDE.md" "$HOME/system/hooks" "$HOME/.mighty-backup" "$HOME/.local/bin/gh" "$HOME/.local/bin/op" 2>/dev/null | wc -l | tr -d ' ')" '{"model":"mine"}0'
+  bash "$HERE/setup.sh" </dev/null >/dev/null 2>&1; ok "basics: a second run stays basic" "$? $(cat "$HOME/system/setup-choice") $(ls -d "$HOME/system/hooks" 2>/dev/null)" "0 basic "
+  ok "basics: the note is there" "$(grep -c 'Finish my setup' "$HOME/code/CLAUDE.md")" 1
+  cp "$T/fake/op" "$HOME/.local/bin/op" 2>/dev/null; cp "$T/fake/gh" "$HOME/.local/bin/gh"; rm -rf "$T/remote2"; mv "$T/remote.git" "$T/keep.git"
+  bash "$HERE/setup.sh" full </dev/null >/dev/null 2>&1; ok "basics: the full setup goes on top, and the note goes" "$? $(ls "$HOME/Library/LaunchAgents" | wc -l | tr -d ' ') $(ls "$HOME/system/hooks" | wc -l | tr -d ' ') $(ls "$HOME/code")" "0 5 5 "
+  bash "$HERE/setup.sh" basic </dev/null >/dev/null 2>&1; ok "basics: never thins out a full setup by itself" "$?" 1
+  rm -rf "$T/remote.git"; mv "$T/keep.git" "$T/remote.git"; exit $bad
+); bad=$((bad+$?)); touch "$T/state/com.mighty.bridge"
+U="$T/newer"; cp -R "$HERE" "$U"; for f in CLAUDE system-CLAUDE; do echo "A NEW RULE" >> "$U/templates/$f.md"; done; mv "$HOME/.claude/CLAUDE.mighty.md" "$T/merged"
+upd() { sed "s#os.path.dirname(HERE).replace(H, \"~\")#'$HERE'#" "$U/templates/config.py" > "$U/templates/c.py"; /usr/bin/python3 "$U/templates/c.py"; }
+upd >/dev/null; ok "an update replaces rules nobody changed" "$(grep -c 'A NEW RULE' "$HOME/system/CLAUDE.md")$(ls "$HOME/system" | grep -c mighty.md)" 10
+ok "and puts new ones next to changed ones" "$(cat "$HOME/.claude/CLAUDE.md")$(grep -c 'A NEW RULE' "$HOME/.claude/CLAUDE.mighty.md")" "my own rules1"
+rm "$HOME/.claude/CLAUDE.mighty.md"; upd >/dev/null; ok "once" "$(ls "$HOME/.claude" | grep -c mighty.md)" 0
+
+echo "Backup"
+B="$HOME/system/bin/backup.sh"; mkdir -p "$HOME/.claude/skills/synced/x"; touch "$HOME/.claude/skills/synced/x/SKILL.md"; "$B" >/dev/null 2>&1; ok "skills Claude downloads by itself are not backed up" "$(ls "$HOME/.mighty-backup/claude/skills")" scope
+K="sk-ant-$(printf 'a%.0s' $(seq 30))"
+echo "token $K" > "$HOME/system/note.md"; bash "$B" >/dev/null 2>&1; ok "a secret in the notes stops it" "$?" 1
+ok "and never leaves the Mini" "$(git -C "$T/remote.git" grep -c "$K" main 2>/dev/null | wc -l | tr -d ' ')" 0
+rm "$HOME/system/note.md"; bash "$B" >/dev/null 2>&1; ok "and it works again once it's gone" "$?" 0
+mv "$T/remote.git" "$T/away"; echo hi > "$HOME/system/later.md"; bash "$B" >/dev/null 2>&1; ok "says so when GitHub can't be reached" "$([ $? = 0 ] && echo fine || echo failed)" failed
+mv "$T/away" "$T/remote.git"; bash "$B" >/dev/null 2>&1; ok "and sends it the next time" "$(git -C "$T/remote.git" ls-tree -r --name-only main | grep -c later.md)" 1
+
+echo "Worktree sweeper"
+export GIT_AUTHOR_NAME=x GIT_AUTHOR_EMAIL=x@x GIT_COMMITTER_NAME=x GIT_COMMITTER_EMAIL=x@x
+P="$HOME/code/proj"; git init -q --bare -b main "$T/proj.git"; git init -q -b main "$P"; echo .env > "$P/.gitignore"; echo 1 > "$P/a"; git -C "$P" add -A; git -C "$P" commit -qm 1
+git -C "$P" remote add origin "$T/proj.git"; git -C "$P" push -q -u origin main 2>/dev/null
+for w in done "with space" unsaved ahead env fresh; do git -C "$P" worktree add -q -b "b-${w// /-}" "$HOME/code/wt $w" 2>/dev/null; done
+echo 2 > "$HOME/code/wt unsaved/new"; echo K=1 > "$HOME/code/wt env/.env"; echo 3 > "$HOME/code/wt ahead/b"; git -C "$HOME/code/wt ahead" add -A; git -C "$HOME/code/wt ahead" commit -qm 2
+for w in done "with space" unsaved ahead env; do find "$HOME/code/wt $w" -type f -exec touch -t 202601010000 {} +; done
+old="$(git -C "$P" rev-parse main^{tree})"; for a in 40 5; do c="$(GIT_COMMITTER_DATE="$(($(date +%s)-a*86400)) +0000" git -C "$P" commit-tree "$old" -m x)"; git -C "$P" push -q origin "$c:refs/heads/leftover/$a-days"; done
+bash "$HOME/system/bin/worktree-sweeper.sh" >/dev/null 2>&1
+ok "lists old set-aside branches, not new ones" "$(grep -o 'leftover/.* (.*)' "$HOME/system/worktree-report.md")" "leftover/40-days (40 days)"
+ok "removes only finished work" "$(cd "$HOME/code" && ls -d wt* | tr '\n' ',')" "wt ahead,wt env,wt fresh,wt unsaved,"
+ok "lists the rest" "$(grep -c 'days,' "$HOME/system/worktree-report.md")" 3
+
+echo "Watchdog"
+W="$HOME/system/bin/watchdog.sh"; export WATCHDOG_DRY_RUN=1
+fake security 'echo "{\"claudeAiOauth\":{\"refreshTokenExpiresAt\":$(( ($(date +%s)+2*86400)*1000 ))}}"'
+ok "warns before the sign-in runs out" "$(WATCHDOG_STATE_DIR="$T/w1" bash "$W" | grep -c 'Subject.*login expires in')" 1
+fake launchctl 'exit 0'; ok "says when the bridge is gone" "$(WATCHDOG_STATE_DIR="$T/w2" bash "$W" | grep -c 'Subject.*NOT LOADED')" 1
+WATCHDOG_STATE_DIR="$T/w1" bash "$W" >/dev/null; "$HOME/system/bin/restart-bridge.sh" </dev/null >/dev/null 2>&1; ok "the restart script refuses anyone but a person" "$?" 1
+
+touch -t 202601010000 "$HOME/.mighty-backup/.git/config" "$HOME/.mighty-backup/.git/last-ok"
+ok "says when the backup stopped" "$(WATCHDOG_STATE_DIR="$T/w3" bash "$W" | grep -c "Subject.*Backup hasn")" 1
+
+echo "Alerts"
+N="$HOME/system/bin/notify"; A="$HOME/system/bin/alerts-set"; S="$T/state"; KEYS="$HOME/.mighty/.env"
+fake curl 'S='"$S"'; echo "$*" >> $S/curl; while [ $# -gt 0 ]; do [ "$1" = -K ] && cat "$2" >> $S/keys; shift; done; cat >> $S/body; [ ! -e $S/offline ]'
+fake osascript 'echo screen >> '"$S/curl"
+"$N" hi; ok "with nothing set up, the Mini's screen" "$(cat "$S/curl")" screen; : > "$S/curl"
+echo "https://example.com/x" | "$A" slack >/dev/null 2>&1; ok "refuses what isn't a Slack webhook" "$?" 1
+echo "https://hooks.slack.com/services/T/B/made-up" | "$A" slack >/dev/null; ok "Slack: saves and sends a test" "$? $(jq -r .text "$S/body")" "0 This is a test. Alerts from your Mini will arrive here."
+: > "$S/body"; printf 'me@gmail.com\n\nab"cd ef\n' | "$A" email >/dev/null; ok "email: saves and sends a test, only there" "$? $(grep -c '^To: <me@gmail.com>' "$S/body") $(grep -c '"text"' "$S/body")" "0 1 0"
+ok "passwords are quoted right" "$(grep -cF 'user = "me@gmail.com:ab\"cdef"' "$S/keys")" 1
+ok "no key on a command line" "$(grep -cE 'made-up|cdef' "$S/curl")" 0
+ok "the keys are the owner's only" "$(stat -f %Lp "$KEYS")" 600
+touch "$S/offline"; "$N" hi 2>/dev/null; ok "says so when nothing got through" "$?" 1; rm "$S/offline"
+"$A" off slack >/dev/null; ok "Slack off leaves email" "$(grep -c SLACK "$KEYS") $(grep -c ALERT_EMAIL "$KEYS")" "0 4"
+bash "$B" >/dev/null 2>&1; ok "the keys are not in the backup" "$(git -C "$T/remote.git" grep -lE 'made-up|cdef' main 2>/dev/null | wc -l | tr -d ' ')" 0
+
+echo "Alerts with the keys in 1Password"
+cp "$HOME/.local/bin/op" "$T/op.was"; mkdir -p "$HOME/.op"; TOK="$HOME/.op/service-account.env"; echo "OP_SERVICE_ACCOUNT_TOKEN=ops_x" > "$TOK"; : > "$KEYS"
+cat > "$HOME/.local/bin/op" <<'EOF'
+#!/bin/bash
+[ ! -e "$OPDOWN" ] || exit 1
+val() { case "$1" in */s1/password) echo https://hooks.slack.com/services/T/B/from-vault ;; */e1/username) echo me@icloud.com ;; */e1/password) echo vault-pass ;; */b1/password) echo https://example.com/no ;; esac; }
+case "$1 $2" in
+  "vault list") echo '[{"id":"v1","name":"Mini"}]' ;;
+  "item list") echo '[{"id":"s1","title":"Slack alerts"},{"id":"e1","title":"Email alerts"},{"id":"b1","title":"Wrong"}]' ;;
+  "read "*) val "$2" ;;
+  "run "*) f="${2#--env-file=}"; while IFS='=' read -r k v; do case "$v" in op://*) export "$k=$(val "$v")" ;; esac; done < "$f"; shift 3; exec "$@" ;;
+esac
+EOF
+export OPDOWN="$T/opdown"; : > "$S/body"; : > "$S/keys"
+"$A" slack "slack alerts" >/dev/null; ok "Slack: uses the item, and sends a test" "$? $(jq -r .text "$S/body") $(grep -c from-vault "$S/keys")" "0 This is a test. Alerts from your Mini will arrive here. 1"
+ok "only a pointer is kept" "$(cat "$KEYS")" "SLACK_WEBHOOK_URL=op://v1/s1/password"
+"$A" slack "Wrong" >/dev/null 2>&1; ok "a key that doesn't work changes nothing" "$? $(grep -c s1 "$KEYS")" "1 1"
+"$A" slack "Nope" >/dev/null 2>&1; ok "says so when the item isn't there" "$? $(grep -c s1 "$KEYS")" "1 1"
+"$A" email "Email alerts" >/dev/null; ok "email: uses the item, and finds the mail server" "$? $(grep -c 'user = "me@icloud.com:vault-pass"' "$S/keys") $(grep -c 'smtp.mail.me.com' "$KEYS")" "0 1 1"
+ok "no key in the file" "$(grep -cE 'from-vault|vault-pass' "$KEYS")" 0
+touch "$OPDOWN"; : > "$S/curl"; "$N" hi 2>/dev/null; ok "1Password down: the Mini's screen" "$(cat "$S/curl")" screen; rm "$OPDOWN"
+echo ops_new | "$HOME/system/bin/op-set-token" >/dev/null; ok "a new 1Password key is tried, then saved" "$? $(grep -c ops_new "$TOK")" "0 1"
+touch "$OPDOWN"; echo ops_bad | "$HOME/system/bin/op-set-token" >/dev/null 2>&1; ok "one that fails doesn't replace it" "$? $(grep -c ops_new "$TOK")" "1 1"; rm "$OPDOWN"
+fake open 'echo "$*" >> '"$S/opened"; fake nc 'exit 1'; fake pkgutil 'echo "1. Developer ID Installer: Tailscale Inc. (X)"'; export APPS="$T/apps"
+out="$(printf 's\n\n\n' | bash "$HERE/setup.sh" here 2>&1)"; ok "at the Mini: skips what is done, opens the rest" "$? $(echo "$out" | grep -c 'Already connected') $(cat "$S/opened" | grep -c Tailscale)" "0 1 1"
+rm -rf "$HOME/.op"; mv "$T/op.was" "$HOME/.local/bin/op"; : > "$KEYS"
+
+echo "Another password manager"
+L="$HOME/system/bin/keep-key"; V="$HOME/.mighty/.env.vault"; odd="it's \$a \"b\""
+printf '%s\n' "$odd" | "$L" MADE_UP >/dev/null; ok "keep-key saves it, and it loads unchanged" "$(. "$V"; printf %s "$MADE_UP")" "$odd"
+echo second | "$L" MADE_UP >/dev/null; ok "a new one replaces it, for the owner only" "$(grep -c MADE_UP "$V") $(. "$V"; echo "$MADE_UP") $(stat -f %Lp "$V")" "1 second 600"
+echo x | "$L" 'bad name' >/dev/null 2>&1; ok "refuses a bad name" "$?" 64
+
+echo "Guards"
+g() {  # guard, tool, field, value -> block or allow
+  local r; r="$(jq -n --arg t "$2" --arg k "$3" --arg v "$4" '{tool_name:$t,tool_input:{($k):$v}}' | bash "$HERE/hooks/$1.sh")"; case "$r" in *'"deny"'*) echo block ;; *) echo allow ;; esac; }
+while IFS='|' read -r want guard tool field value; do [ -n "$want" ] && ok "$want: $value" "$(g "$guard" "$tool" "$field" "$value")" "$want"; done <<'EOF'
+block|secret-guard|Read|file_path|/x/.env
+block|secret-guard|Read|file_path|/x/.env.local
+block|secret-guard|Read|file_path|/Users/a/.ssh/id_ed25519
+block|secret-guard|Bash|command|cat .env
+block|secret-guard|Bash|command|op read op://a/b/c
+block|secret-guard|Bash|command|op item get x --reveal
+block|secret-guard|Bash|command|echo $API_KEY
+block|secret-guard|Bash|command|printenv
+block|secret-guard|Bash|command|bws secret get 123
+block|secret-guard|Bash|command|bws --output env secret list
+block|secret-guard|Bash|command|bw get password x
+block|secret-guard|Bash|command|pass-cli item view pass://a/b/c
+block|secret-guard|Bash|command|pass-cli run --no-masking -- ./x
+block|secret-guard|Bash|command|~/.local/bin/dcli read dl://a/b
+allow|secret-guard|Bash|command|bws run -- npm start
+allow|secret-guard|Bash|command|pass-cli run --env-file x -- npm start
+block|secret-guard|Grep|path|/x/.env
+allow|secret-guard|Read|file_path|/x/.env.example
+allow|secret-guard|Read|file_path|/Users/a/.ssh/id_ed25519.pub
+allow|secret-guard|Bash|command|node --env-file=.env run.mjs
+allow|secret-guard|Bash|command|git status
+block|bridge-guard|Bash|command|launchctl bootout gui/501/com.mighty.bridge
+block|bridge-guard|Bash|command|launchctl kickstart -k gui/501/com.mighty.bridge
+block|bridge-guard|Bash|command|launchctl bootout gui/501
+block|bridge-guard|Bash|command|~/system/bin/restart-bridge.sh
+block|bridge-guard|Bash|command|pkill -f remote-control
+block|bridge-guard|Bash|command|rm ~/Library/LaunchAgents/com.mighty.bridge.plist
+block|bridge-guard|Edit|file_path|/Users/a/Library/LaunchAgents/com.mighty.bridge.plist
+allow|bridge-guard|Bash|command|launchctl print gui/501/com.mighty.bridge
+allow|bridge-guard|Bash|command|launchctl kickstart -k gui/501/com.mighty.backup
+allow|bridge-guard|Bash|command|tail ~/Library/Logs/mighty-bridge.err.log
+allow|folder-guard|Bash|command|ls ~/code
+EOF
+r="$(jq -n --arg k "key $K end" '{tool_name:"Bash",tool_response:{stdout:$k,stderr:""}}' | bash "$HERE/hooks/secret-output-guard.sh" | jq -r .hookSpecificOutput.updatedToolOutput.stdout)"; ok "a key in the output is hidden" "$r" "key ***REDACTED-SECRET*** end"
+ok "normal output is left alone" "$(jq -n '{tool_name:"Bash",tool_response:{stdout:"hello",stderr:""}}' | bash "$HERE/hooks/secret-output-guard.sh")" ""
+
+echo; [ $bad = 0 ] && echo "ALL PASSED" || { echo "$bad WRONG"; exit 1; }

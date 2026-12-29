@@ -1,0 +1,31 @@
+#!/bin/bash
+# op-env: run a command with secrets resolved from 1Password.
+#
+#   op-env --env-file=<file> [--env-file=<file2> …] -- <command> [args…]
+#
+# The env files hold `KEY=op://…` pointers (non-secret config may be literal). `op run` resolves them
+# into the child's environment only, and masks resolved secrets in the child's stdout/stderr.
+# The 1Password service-account token is read from ~/.op/service-account.env and REMOVED from the
+# child's environment, so the command itself can't reach the vault.
+#
+# Used three ways: by the `node`/`npm`/`npx` shell functions in ~/.zprofile (transparent for
+# session commands), by launchd services' ProgramArguments, and directly.
+# Never prints a value.
+set -euo pipefail
+TOKFILE="$HOME/.op/service-account.env"
+OP="$(for c in "$HOME/.local/bin/op" /opt/homebrew/bin/op; do [ -x "$c" ] && { echo "$c"; break; }; done)"
+[ -n "$OP" ] || { echo "op-env: 1Password CLI not found" >&2; exit 69; }
+[ -r "$TOKFILE" ] || { echo "op-env: missing $TOKFILE" >&2; exit 78; }
+OP_SERVICE_ACCOUNT_TOKEN="$(sed -n 's/^OP_SERVICE_ACCOUNT_TOKEN=//p' "$TOKFILE")"
+export OP_SERVICE_ACCOUNT_TOKEN
+args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --) shift; break ;;
+    --env-file=*) args+=("$1"); shift ;;
+    --env-file) args+=("--env-file=$2"); shift 2 ;;
+    *) echo "op-env: expected --env-file=<file> … -- <command>" >&2; exit 64 ;;
+  esac
+done
+[ $# -gt 0 ] || { echo "op-env: no command given" >&2; exit 64; }
+exec "$OP" run "${args[@]}" -- /usr/bin/env -u OP_SERVICE_ACCOUNT_TOKEN "$@"

@@ -1,0 +1,55 @@
+#!/bin/bash
+# alerts-set: where this Mini sends its alerts. Then it sends a test.
+#   alerts-set slack "<item>"    the webhook is the password of that item in the Mini's 1Password vault. Claude can run this: no key is shown
+#   alerts-set email "<item>"    the same for email: the address is the item's username, an app password its password
+#   alerts-set slack | email     without 1Password: the owner pastes the key, in Terminal at the Mini or over Screen Sharing; nothing shows
+#   alerts-set off slack | off email
+set -euo pipefail
+F="$HOME/.mighty/.env"; mkdir -p "$HOME/.mighty"; chmod 700 "$HOME/.mighty"; umask 077; touch "$F"; chmod 600 "$F"
+drop() { local k; for k in "$@"; do sed "/^$k=/d" "$F" > "$F.new"; mv "$F.new" "$F"; done; }
+hidden() { printf '%s (nothing will show): ' "$1"; IFS= read -rs REPLY || true; echo; [ -n "$REPLY" ] || { echo "Nothing saved." >&2; exit 1; }; }
+EMAIL="ALERT_EMAIL_USER ALERT_EMAIL_TO ALERT_EMAIL_SERVER ALERT_EMAIL_PASSWORD"
+server_for() { case "$1" in *@icloud.com|*@me.com|*@mac.com) echo smtp://smtp.mail.me.com:587 ;; *) echo smtps://smtp.gmail.com:465 ;; esac; }
+OP="$HOME/.local/bin/op"
+in_vault() {      # item title -> op://<vault id>/<item id>. IDs, because a title can have signs a pointer can't
+  local v; v="$("$OP" vault list --format json | /usr/bin/python3 -c 'import sys,json; print(json.load(sys.stdin)[0]["id"])')" || return 1
+  "$OP" item list --vault "$v" --format json | /usr/bin/python3 -c 'import sys,json
+hit=[i["id"] for i in json.load(sys.stdin) if i["title"].strip().lower()==sys.argv[2].strip().lower()]
+if len(hit)!=1: sys.exit(str(len(hit))+" items in the vault of this Mini are called "+sys.argv[2])
+print("op://"+sys.argv[1]+"/"+hit[0])' "$v" "$1"; }
+if [ -n "${2:-}" ] && { [ "$1" = slack ] || [ "$1" = email ]; }; then
+  [ -f "$HOME/.op/service-account.env" ] || { echo "1Password isn't connected yet: setup.sh here" >&2; exit 1; }
+  OP_SERVICE_ACCOUNT_TOKEN="$(sed -n 's/^OP_SERVICE_ACCOUNT_TOKEN=//p' "$HOME/.op/service-account.env")"; export OP_SERVICE_ACCOUNT_TOKEN
+  at="$(in_vault "$2")" || exit 1; cp "$F" "$F.old"
+  if [ "$1" = slack ]; then drop SLACK_WEBHOOK_URL; printf 'SLACK_WEBHOOK_URL=%s/password\n' "$at" >> "$F"
+  else
+    who="$("$OP" read "$at/username")" || { rm "$F.old"; exit 1; }; server="${3:-$(server_for "$who")}"      # another provider: give its server as the third word
+    drop $EMAIL; printf 'ALERT_EMAIL_USER=%s/username\nALERT_EMAIL_TO=%s/username\nALERT_EMAIL_SERVER=%s\nALERT_EMAIL_PASSWORD=%s/password\n' "$at" "$at" "$server" "$at" >> "$F"; fi
+  unset OP_SERVICE_ACCOUNT_TOKEN
+  if "$HOME/system/bin/notify" --only "$1" "This is a test. Alerts from your Mini will arrive here."; then rm "$F.old"; echo "Sent. Check that it arrived."; exit; fi
+  mv "$F.old" "$F"; echo "That didn't work, so nothing was changed. Is the key in the item's password field?" >&2; exit 1
+fi
+case "${1:-} ${2:-}" in
+  "slack ")
+    hidden "Paste the Slack webhook address, then press Return"; hook="$REPLY"
+    case "$hook" in https://hooks.slack.com/*) ;; *) echo "A Slack webhook starts with https://hooks.slack.com/. Nothing saved." >&2; exit 1 ;; esac
+    drop SLACK_WEBHOOK_URL; printf 'SLACK_WEBHOOK_URL=%s\n' "$hook" >> "$F" ;;
+  "email ")
+    printf 'Email address that sends the alerts: '; read -r user
+    case "$user" in *@*.*) ;; *) echo "That doesn't look like an email address. Nothing saved." >&2; exit 1 ;; esac
+    printf 'Send them to [%s]: ' "$user"; read -r to; to="${to:-$user}"
+    case "$user" in
+      *@gmail.com) server=smtps://smtp.gmail.com:465 ;;
+      *@icloud.com|*@me.com|*@mac.com) server=smtp://smtp.mail.me.com:587 ;;
+      *) printf 'Mail server [smtps://smtp.gmail.com:465, for Google Workspace]: '; read -r server; server="${server:-smtps://smtp.gmail.com:465}" ;;
+    esac
+    hidden "Paste an app password for $user, not the normal one, then press Return"; pass="$REPLY"
+    case "$server" in *smtp.gmail.com*) pass="${pass// /}" ;; esac      # Google shows it with spaces
+    drop $EMAIL; printf 'ALERT_EMAIL_USER=%s\nALERT_EMAIL_TO=%s\nALERT_EMAIL_SERVER=%s\nALERT_EMAIL_PASSWORD=%s\n' "$user" "$to" "$server" "$pass" >> "$F" ;;
+  "off slack") drop SLACK_WEBHOOK_URL; echo "Slack alerts are off."; exit ;;
+  "off email") drop $EMAIL; echo "Email alerts are off."; exit ;;
+  *) echo "usage: alerts-set slack|email [\"<1Password item>\"] | off slack | off email" >&2; exit 64 ;;
+esac
+echo "Saved. Sending a test..."
+if "$HOME/system/bin/notify" --only "$1" "This is a test. Alerts from your Mini will arrive here."; then echo "Sent. Check that it arrived."
+else echo "That didn't work. Check what you pasted and run this again." >&2; exit 1; fi

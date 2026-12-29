@@ -1,0 +1,11 @@
+#!/bin/bash
+# List item TITLES in this Mini's 1Password vault (never values). Usage: op-items [regex]
+set -euo pipefail
+TOKFILE="$HOME/.op/service-account.env"
+OP_SERVICE_ACCOUNT_TOKEN="$(sed -n 's/^OP_SERVICE_ACCOUNT_TOKEN=//p' "$TOKFILE")"
+export OP_SERVICE_ACCOUNT_TOKEN
+OP="$(for c in "$HOME/.local/bin/op" /opt/homebrew/bin/op; do [ -x "$c" ] && { echo "$c"; break; }; done)"
+# Default: the one vault this Mini's service account can see.
+VAULT="${OP_VAULT:-$("$OP" vault list --format json | /usr/bin/python3 -c 'import sys,json; print(json.load(sys.stdin)[0]["id"])')}"
+"$OP" item list --vault "$VAULT" --format json \
+  | /usr/bin/python3 -c 'import sys,json,re; a=json.load(sys.stdin); p=sys.argv[1] if len(sys.argv)>1 else ""; t=[i["title"] for i in a if re.search(p,i["title"],re.I)]; print(f"{len(a)} items, {len(t)} matching"); [print("  "+x) for x in sorted(t)]' "${1:-}"

@@ -1,0 +1,10 @@
+#!/bin/bash
+# on-screen <command> [args]: open a Terminal window on the Mini's own screen with this command already running. For the few things only
+# the owner can type, like a key or a password: Claude opens the window, they paste, and nothing reaches the chat.
+set -euo pipefail
+[ $# -gt 0 ] || { echo "usage: on-screen <command> [args]" >&2; exit 64; }
+dir=$(mktemp -d "${TMPDIR:-/tmp}/on-screen.XXXXXX"); f="$dir/mini.command"
+{ printf '#!/bin/bash\nrm -rf %q\nclear\n' "$dir"; printf '%q ' "$@"; printf '\n'; } > "$f"
+chmod 700 "$f"
+open -a Terminal "$f"
+echo "Open on the Mini's screen: $*"

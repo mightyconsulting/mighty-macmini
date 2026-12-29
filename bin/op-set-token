@@ -1,0 +1,15 @@
+#!/bin/bash
+# op-set-token: store this Mini's 1Password service-account token, typed or pasted by a person at the
+# keyboard (input hidden). The value never reaches a screen, a log or Claude. Then checks it works by
+# listing the vaults it can see (names only).
+set -euo pipefail
+DIR="$HOME/.op"; F="$DIR/service-account.env"
+mkdir -p "$DIR"; chmod 700 "$DIR"
+printf 'Paste the 1Password service account token, then press Return (nothing will show): '
+IFS= read -rs TOKEN; echo
+case "$TOKEN" in ops_*) ;; *) echo "That doesn't look like a service account token (they start with ops_). Nothing saved." >&2; exit 1 ;; esac
+OP="$(for c in "$HOME/.local/bin/op" /opt/homebrew/bin/op; do [ -x "$c" ] && { echo "$c"; break; }; done)"
+vaults="$(OP_SERVICE_ACCOUNT_TOKEN="$TOKEN" "$OP" vault list --format json)" || { echo "1Password didn't accept that key. Nothing saved." >&2; exit 1; }      # tried before it replaces one that works
+umask 077; printf 'OP_SERVICE_ACCOUNT_TOKEN=%s\n' "$TOKEN" > "$F"; chmod 600 "$F"; unset TOKEN
+echo "Saved. Vaults this Mini can see:"
+printf '%s' "$vaults" | /usr/bin/python3 -c 'import sys,json; [print("  "+v["name"]) for v in json.load(sys.stdin)]'

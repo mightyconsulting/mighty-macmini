@@ -1,0 +1,45 @@
+#!/bin/bash
+# Hourly mirror of this Mini's Claude setup into a private GitHub repo (~/.mighty-backup).
+# ALLOWLIST by construction (copy in, never gitignore out), so no secret or machine-state file can leak.
+# Backs up what exists nowhere else: global CLAUDE.md, settings, memory, ~/system docs and tooling.
+# Projects in ~/code have their own GitHub repos.
+set -euo pipefail
+REPO="$HOME/.mighty-backup"
+C="$HOME/.claude"
+[ -d "$REPO/.git" ] || { echo "backup: $REPO is not a git clone" >&2; exit 78; }
+mkdir -p "$REPO/claude/memory" "$REPO/system/bin" "$REPO/system/hooks"
+
+cp "$C/CLAUDE.md" "$REPO/claude/CLAUDE.md" 2>/dev/null || true
+cp "$C/settings.json" "$REPO/claude/settings.json"
+# Every project's auto-memory folder (~/.claude/projects/<dir>/memory).
+for m in "$C"/projects/*/memory; do
+  [ -d "$m" ] || continue
+  n=$(basename "$(dirname "$m")"); mkdir -p "$REPO/claude/memory/$n"
+  rsync -a --delete "$m/" "$REPO/claude/memory/$n/"
+done
+# Personal skills, if any. Not synced/: Claude downloads those from your account by itself.
+rm -rf "$REPO/claude/skills/synced"
+for k in "$HOME/.claude/skills" "$HOME/code/.claude/skills"; do [ -d "$k" ] || continue
+  mkdir -p "$REPO/claude/skills"; rsync -a --exclude=/synced/ "$k/" "$REPO/claude/skills/"; done
+
+# Workspace-root docs in ~/code (project index, routines): no project repo holds them.
+mkdir -p "$REPO/code-root"; rsync -a --delete --include='*.md' --exclude='*' "$HOME/code/" "$REPO/code-root/"
+
+# ~/system: docs and config (md, txt, conf) recursively, minus staging; every file in bin/.
+rsync -a --delete --prune-empty-dirs --exclude='staging/' --exclude='bin/' --exclude='hooks/' \
+  --include='*/' --include='*.md' --include='*.txt' --include='*.conf' --exclude='*' "$HOME/system/" "$REPO/system/"
+rsync -a --delete "$HOME/system/bin/" "$REPO/system/bin/"; rsync -a --delete "$HOME/system/hooks/" "$REPO/system/hooks/"
+
+# Safety floor: never commit a secret-shaped file even if one slipped into a source folder.
+if find "$REPO" -path "$REPO/.git" -prune -o \( -name '*.pem' -o -name '*.key' -o -name '.env' -o -name '.env.*' \
+     -o -name '*.env' -o -name '.credentials*' -o -name 'service-account*' \) -print | grep -q .; then
+  echo "ABORT: secret-shaped file in the backup tree" >&2; exit 1
+fi
+"$HOME/system/bin/secret-scan.py" "$REPO" >&2 || { echo "ABORT: something in the backup looks like a secret (named above); nothing was pushed" >&2; exit 1; }
+
+cd "$REPO"
+git add -A
+git diff --cached --quiet || git commit -q -m "backup: $(date '+%Y-%m-%d %H:%M:%S')"
+# Always push, also with nothing new: an earlier push may have failed.
+git push -q origin HEAD; touch .git/last-ok
+echo "backed up + pushed."

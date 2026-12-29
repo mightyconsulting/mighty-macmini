@@ -1,0 +1,20 @@
+# Mighty MacMini
+
+The free setup that makes a Mac mini an always-on home for Claude. `README.md` is for people; `setup.sh` does the work at the Mini; `FINISH.md`
+is what Claude follows when the owner says "finish my setup", and `MOVE.md` when they come from another computer.
+
+**If the owner of this Mini says "finish my setup" or something close, follow `FINISH.md`.**
+
+**If someone asks you to help them set it up** and it isn't running yet: tell them in a few lines what it is, what they need (README) and that there are two ways, the full setup or just the basics.
+Then walk them through "Set it up" in the README, one step at a time. They run `setup.sh` themselves, in Terminal at the Mini: it shows a disclaimer that only they can accept.
+
+Working on the repo itself:
+
+- **It is meant for strangers.** No person, client, company or credential in it, and nothing that only works on one machine.
+- `bin/` and `hooks/` are copied to `~/system` by `setup.sh`; `templates/` become the Mini's settings and `CLAUDE.md` files. Change them here, then run `./setup.sh files`.
+- Every step can be run twice. Nothing the person already had is overwritten or removed. The bridge is never reloaded by a script.
+- Guards let the command through when they fail themselves.
+- The disclaimer is `DISCLAIMER.md`; `setup.sh` (`agree`) shows all of it and the README has a short version. Never call the setup safe or secure anywhere. Its legal part follows Texas law:
+  it has to name **our own negligence** in so many words, stay in bold capitals and mention merchantability, or it may not count (Dresser v. Page Petroleum, 853 S.W.2d 505; Bus. & Com. Code 1.201(b)(10), 2.316).
+- Words are plain and short. No em-dashes in anything a person reads.
+- **Test:** `test/run.sh`. It uses a made-up home folder and stand-ins for the commands that would change the Mac, so it is safe anywhere. It does not replace a run on a clean Mini.

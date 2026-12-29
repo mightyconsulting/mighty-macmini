@@ -1,0 +1,76 @@
+{
+  "permissions": {
+    "defaultMode": "auto",
+    "deny": [
+      "Edit(${HOME}/Library/LaunchAgents/com.mighty.bridge.plist)",
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Read(**/*.pem)",
+      "Read(**/*.key)",
+      "Read(**/.credentials)",
+      "Read(**/credentials.json)",
+      "Read(${HOME}/.ssh/id_*)",
+      "Read(${HOME}/.op/**)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git reset --hard*)",
+      "Bash(git clean -fd*)",
+      "Bash(dropdb*)",
+      "Bash(psql * -c \"DROP*)",
+      "Bash(sudo rm *)",
+      "Bash(sudo dd *)",
+      "Bash(sudo mkfs*)",
+      "Bash(sudo passwd*)",
+      "Bash(sudo visudo*)",
+      "Bash(sudo chown -R *)",
+      "Bash(sudo chmod -R *)",
+      "Bash(sudo shutdown*)",
+      "Bash(sudo reboot*)"
+    ]
+  },
+  "worktree": { "baseRef": "head", "bgIsolation": "worktree" },
+  "inputNeededNotifEnabled": true,
+  "agentPushNotifEnabled": true,
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "Read|Bash|Grep", "hooks": [{ "type": "command", "command": "bash \"$HOME/system/hooks/secret-guard.sh\"", "timeout": 10 }] },
+      { "matcher": "Read|Bash|Grep|Glob", "hooks": [{ "type": "command", "command": "bash \"$HOME/system/hooks/folder-guard.sh\"", "timeout": 15 }] },
+      { "matcher": "Bash|Edit|Write|NotebookEdit", "hooks": [{ "type": "command", "command": "bash \"$HOME/system/hooks/bridge-guard.sh\"", "timeout": 10 }] }
+    ],
+    "PostToolUse": [
+      { "matcher": "Bash", "hooks": [{ "type": "command", "command": "bash \"$HOME/system/hooks/secret-output-guard.sh\"", "timeout": 10 }] }
+    ],
+    "PermissionDenied": [
+      { "matcher": ".*", "hooks": [{ "type": "command", "command": "bash \"$HOME/system/hooks/ask-first.sh\"", "timeout": 10 }] }
+    ]
+  },
+  "autoMode": {
+    "allow": [
+      "$defaults",
+      "Routine local work: git (branch, add, commit, merge, rebase, worktrees, deleting merged branches), gh (pull requests), npm install and run, node and npx scripts, and creating, editing and reading files within ~/code and ~/system.",
+      "Creating a PRIVATE GitHub repo under the owner's account for a project in ~/code, and pushing that project to it.",
+      "Managing local launchd services, except the bridge (see hard_deny).",
+      "Read-only calls to any service the owner has connected: queries, reports, lookups, exports.",
+      "Publishing, pushing to a deployed branch, or changing a live system WHEN the owner asked for that specific action in this conversation."
+    ],
+    "soft_deny": [
+      "$defaults",
+      "Publishing, public deploys, or making a private repo public, when the owner did NOT ask for it in this conversation.",
+      "Deleting or overwriting anything whose ONLY copy is the thing being deleted (not committed, not pushed, no backup). Regenerating a file, overwriting a committed file, or removing a merged branch is fine.",
+      "Destructive operations on live data, and bulk changes to customer records the owner did not explicitly ask for.",
+      "Sending email, texts or posts to anyone but the owner, unless the owner asked for that message to be sent.",
+      "Spending money or signing up for paid services."
+    ],
+    "hard_deny": [
+      "$defaults",
+      "Reading, printing, or echoing any secret VALUE (.env files, SSH private keys, .credentials, tokens, API keys, `op read`/`op item get --reveal` output, Keychain passwords).",
+      "Stopping, restarting, killing, unloading, or reloading the bridge (the com.mighty.bridge launchd service): targeting it, editing or replacing its plist, running restart-bridge.sh, or any domain-wide bootout/kickstart on a whole gui/<uid> domain that would take it down. Managing other services is allowed."
+    ],
+    "environment": [
+      "$defaults",
+      "This Mac mini belongs to one person, its owner, who is the only one driving sessions on it. Sessions are started from the owner's phone or laptop through Remote Control and run in ~/code.",
+      "Pause only for actions that cannot be undone or that other people will see (see soft_deny). An explicit request from the owner earlier in this conversation for a specific action counts as approval of that action.",
+      "Loading a credential the owner set up into a script with `node --env-file=...` or `op-env`, to call the service it belongs to, is normal."
+    ]
+  }
+}
