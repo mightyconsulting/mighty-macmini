@@ -45,9 +45,11 @@ ok "nothing left to fill by the script" "$(grep -rlE '\$\{(HOME|DATE|REPO)\}' --
 ok "the folder is trusted" "$(/usr/bin/python3 -c "import json,os;h=os.path.expanduser('~');print(json.load(open(h+'/.claude.json'))['projects'][h+'/code']['hasTrustDialogAccepted'])")" True
 ok "five services" "$(ls "$HOME/Library/LaunchAgents" | wc -l | tr -d ' ')" 5
 ok "the backup arrived" "$(git -C "$T/remote.git" ls-tree -r --name-only main 2>/dev/null | grep -c -E '^(claude/settings.json|system/CLAUDE.md|system/hooks/secret-guard.sh|system/bin/notify)$')" 4
-before="$(cat "$HOME/.claude/settings.json" "$HOME/.zprofile" | shasum)"; : > "$T/state/log"
+ok "the 1Password helper loads in both kinds of shell" "$(grep -c op-shell.zsh "$HOME/.zprofile" "$HOME/.zshrc" | sed 's/.*://' | tr '\n' ' ')" "1 1 "
+ok "Claude Code keeps every function it needs (it drops names with one underscore)" "$(grep -cE '^_[^_].*\(\)' "$HOME/system/bin/op-shell.zsh")" 0
+before="$(cat "$HOME/.claude/settings.json" "$HOME/.zprofile" "$HOME/.zshrc" | shasum)"; : > "$T/state/log"
 out="$(bash "$HERE/setup.sh" </dev/null 2>&1)"; ok "a second run works, without asking again" "$?" 0
-ok "and changes nothing" "$(cat "$HOME/.claude/settings.json" "$HOME/.zprofile" | shasum)" "$before"
+ok "and changes nothing" "$(cat "$HOME/.claude/settings.json" "$HOME/.zprofile" "$HOME/.zshrc" | shasum)" "$before"
 ok "and leaves the bridge alone" "$(grep -E 'bootstrap|bootout|kickstart' "$T/state/log" | grep -c mighty.bridge)" 0
 
 (  # someone who only wants the basics, in a home of their own

@@ -102,7 +102,8 @@ files() {
   mkdir -p "$HOME/system/hooks"
   install -m 755 "$HERE"/bin/* "$HOME/system/bin/"; install -m 755 "$HERE"/hooks/* "$HOME/system/hooks/"
   for k in "$HERE"/skills/*/; do k="$(basename "$k")"; [ -e "$HOME/.claude/skills/$k" ] || { mkdir -p "$HOME/.claude/skills"; cp -R "$HERE/skills/$k" "$HOME/.claude/skills/"; }; done
-  grep -qs 'op-shell.zsh' "$HOME/.zprofile" || printf '[ -f "$HOME/system/bin/op-shell.zsh" ] && source "$HOME/system/bin/op-shell.zsh"\n' >> "$HOME/.zprofile"
+  local rc; for rc in "$HOME/.zprofile" "$HOME/.zshrc"; do      # Claude Code copies shell functions into its sessions only if ~/.zshrc exists
+    grep -qs 'op-shell.zsh' "$rc" || printf '\n[ -f "$HOME/system/bin/op-shell.zsh" ] && source "$HOME/system/bin/op-shell.zsh"\n' >> "$rc"; done
   notify_conf
   /usr/bin/python3 "$HERE/templates/config.py"
 }

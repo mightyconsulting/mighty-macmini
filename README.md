@@ -120,6 +120,7 @@ This is the full setup. The basics only add Node, Claude Code, the power setting
 | `~/.claude.json` | Marks `~/code` as a trusted folder, so the bridge can work in it. |
 | `~/.mighty` | Where the keys for Slack or email alerts are in 1Password. If you use another password manager, its key. |
 | `~/.zprofile` | Two lines, so Terminal finds the tools. |
+| `~/.zshrc` | One line, so Claude's sessions can use keys from 1Password. |
 | `~/Library/LaunchAgents` | Five background services, all named `com.mighty.*`. |
 | Power settings | Never sleep, start after a power cut, wake for the network. |
 | Your GitHub | One private repo, `mighty-backup`: an hourly copy of the setup, so nothing is lost if your MacMini breaks. |
