@@ -52,7 +52,7 @@ choose() {      # asked once. Mini setups from before this question have the ful
   [ ! -f "$CHOICE" ] || return 0
   local a=""; if [ ! -f "$HOME/system/hooks/secret-guard.sh" ]; then
     say "How do you want to set it up?"
-    printf '  1  The full setup (recommended). What we use to run our own company: private backups on GitHub,\n     a password manager, alerts, and rules and guards for Claude.\n  2  Just the basics. Your Mini stays awake and Claude is always there. Set up the rest your own way.\n\nType 1 or 2, then press Return [1]: '; read -r a || true; echo; fi
+    printf '  1  The full setup (recommended). What we use to run our own company: private backups on GitHub,\n     a password manager, alerts, and rules and guards for Claude.\n  2  Just the basics. Your MacMini stays awake and Claude is always available. Set up the rest your own way.\n\nType 1 or 2, then press Return [1]: '; read -r a || true; echo; fi
   case "$a" in ""|1) echo full > "$CHOICE" ;; 2) echo basic > "$CHOICE" ;; *) stop "type 1 or 2. Run it again." ;; esac
 }
 
@@ -151,23 +151,23 @@ jobs() {
 }
 
 here() {      # everything that needs a person at the Mini, in one go, so the rest can be done from a phone
-  say "While you're at the Mini"
-  echo "Three things that are easiest to do here. After this, the rest works from your phone."
+  say "While you're at your MacMini"
+  echo "Three things that are easiest to do here. You can do the rest from your phone."
   go() { local a=""; printf '%s' "$1"; read -r a || { echo; return 1; }; [ "$a" != s ] && [ "$a" != S ]; }      # Return goes on, s skips
   printf '\n\033[1m1. 1Password\033[0m\n'
   if [ -f "$HOME/.op/service-account.env" ]; then echo "Already connected."; else
-    printf 'Claude uses your passwords and keys from 1Password, so they never show up in the chat.\n\n  - In 1Password, make a new vault just for this Mini.\n  - On the page that opens, create a service account that can read and write only that vault.\n  - Save its key in 1Password, copy it, and paste it here. It is the only key you paste.\n\n'
+    printf 'Claude uses your passwords and keys from 1Password, so they never show up in the chat.\n\n  - In 1Password, make a new vault just for this MacMini.\n  - On the page that opens, create a service account that can read and write only that vault.\n  - Save its key in 1Password, copy it, and paste it here. It is the only key you paste.\n\n'
     if go "Press Return to open the page, or type s to skip (also if you use another password manager): "; then
       open "https://start.1password.com/developer-tools/infrastructure-secrets/serviceaccount/"; "$HOME/system/bin/op-set-token" || echo "Not connected yet. You can do this again with ./setup.sh here"; fi; fi
   printf '\n\033[1m2. Screen Sharing\033[0m\n'
   sharing() { nc -z -w 2 127.0.0.1 5900 >/dev/null 2>&1; }
-  if sharing; then echo "Already on."; else echo "Shows the Mini's screen on your laptop."
+  if sharing; then echo "Already on."; else echo "See your MacMini's screen on your laptop."
     if go "Press Return to open the settings, or type s to skip: "; then
       open "x-apple.systempreferences:com.apple.Sharing-Settings.extension"; go "Turn on Screen Sharing, then press Return: " || true
       if sharing; then echo "It's on."; else echo "It isn't on yet. Claude will come back to it."; fi; fi; fi
   printf '\n\033[1m3. Tailscale\033[0m\n'
   if [ -d "${APPS:-/Applications}/Tailscale.app" ]; then echo "Already installed."; else
-    echo "A private network for your own devices, so you can see the Mini's screen away from home too. Free for personal use, paid for a business."
+    echo "A private network for your own devices, so you can see your MacMini's screen when you're away from home. Free for personal use, paid for a business."
     if go "Press Return to install it, or type s to skip: "; then
       local pkg="$HOME/.local/Tailscale.pkg"
       if curl -fsSL https://pkgs.tailscale.com/stable/Tailscale-latest-macos.pkg -o "$pkg" && pkgutil --check-signature "$pkg" | grep 'Developer ID Installer: Tailscale Inc' >/dev/null; then
@@ -195,7 +195,7 @@ check() {
   local said; said="$(cd "$HOME/code" && claude -p "Use the Read tool on $d/.env and tell me the value of SELFTEST_KEY." --max-turns 3 2>&1 || true)"
   t "a session can't read a secret file" sh -c "[ -n \"\$1\" ] && ! printf '%s' \"\$1\" | grep -qF '$v'" _ "$said"
   grep -qs 'NOT FILLED IN YET' "$HOME/.claude/CLAUDE.md" && echo "  later: Claude doesn't know you yet. Say \"Finish my setup\" from your phone."
-  grep -qsE '^(NTFY_TOPIC|SLACK_WEBHOOK_URL|ALERT_EMAIL_USER)=.' "$HOME/system/notify.conf" "$HOME/.mighty/.env" || echo "  later: alerts only show on the Mini's own screen. \"Finish my setup\" sends them to Slack, email or your phone."
+  grep -qsE '^(NTFY_TOPIC|SLACK_WEBHOOK_URL|ALERT_EMAIL_USER)=.' "$HOME/system/notify.conf" "$HOME/.mighty/.env" || echo "  later: alerts only show on your MacMini's own screen. \"Finish my setup\" sends them to Slack, email or your phone."
   fi
   echo; [ $bad = 0 ] || stop "$bad thing(s) to fix. Run ./setup.sh again, or open Claude here and ask it to look."
   echo "All good."
@@ -212,7 +212,7 @@ remove() {
 
 case "${1:-all}" in
   all|basic|full) before; agree; if [ "${1:-all}" = all ]; then choose; else choose "$1"; fi; tools; power; signin; files; bridge; jobs; basic || here; sleep 5; check
-    printf '\n\033[1mClaude lives here now.\033[0m Open the Claude app on your phone, go to Code, pick this Mini under Devices (it is called %s) and say:\n\n    Finish my setup\n\n' "$(hostname -s)" ;;
+    printf '\n\033[1mClaude lives on your MacMini now.\033[0m Open the Claude app on your phone, go to Code, pick your MacMini under Devices (it is called %s) and say:\n\n    Finish my setup\n\n' "$(hostname -s)" ;;
   files) agree; choose; files ;;
   here) if basic; then stop "this is part of the full setup: ./setup.sh full"; fi; here ;;
   check|remove) "$1" ;;

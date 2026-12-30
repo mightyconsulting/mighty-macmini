@@ -1,106 +1,140 @@
 # Mighty MacMini
 
-**Claude lives and works in a MacMini.** This is our super simple but powerful, always-on Claude setup. Steal it.
+**A simple but mighty Claude workflow.**
 
-- Every session is accessible 24/7 from any native Claude app on any of your devices.
-- Claude uses tools, applications and credentials stored locally on the Mini.
-- It continues working when your other devices are offline.
-- You can run multiple sessions in parallel.
-- A permanent remote bridge runs as a background service on the Mini. It starts when the Mac starts, and restarts if the bridge ever dies.
-- Your projects live in folders that get backed up to private GitHub repos.
-- Every Claude session has access to every repo and can work across repos to find information and get things done.
+Claude lives on a MacMini, runs 24/7, and keeps working even when your other devices are offline. We built it to run our own company, and now it's free.
 
-> **Use it at your own risk.** Claude works on its own here, and it can make mistakes. We make no claims about the safety or security of this setup.
-> Read the [disclaimer](DISCLAIMER.md) before you run it.
+> **Use it at your own risk.** Claude works on its own and can make mistakes. We make no claims about the safety or security of this setup. Read the [disclaimer](DISCLAIMER.md) before you run it.
+
+## Full access to everything
+
+- **Work from anywhere.** Start on your laptop, continue on your phone. All of your sessions are in the native Claude app on any device.
+- **All of your projects.** Work on multiple projects in parallel, and access any project repo from any session.
+- **Credential management.** Passwords and API credentials are stored in a password manager, and Claude uses them from there. We prefer 1Password.
+- **Claude remembers.** Memory files stay up-to-date and backed up to GitHub for continuous learning.
+
+## Always-on, always working
+
+- **Claude never sleeps.** Your MacMini is on 24/7, so Claude continues working even when your other devices are offline.
+- **Persistent bridge.** The bridge keeps you connected to all of your sessions. It starts when your MacMini starts, and restarts itself if it ever stops.
+- **Error monitoring.** Your MacMini checks for errors or failures every five minutes, and sends alerts to your email, Slack or phone.
+- **Backups.** Every project gets its own private GitHub repo, and Claude does the saving. The setup itself is backed up every hour.
 
 ## What you need
 
-- A Mac mini with Apple silicon, 16 GB of memory and macOS 15 or newer. The thinking happens in the cloud, so a used M4 is plenty.
-- A paid Claude plan. On a Team or Enterprise plan, an owner first has to turn on Remote Control in the admin settings.
-- For the full setup, a free GitHub account. Every project is saved there, in private, and Claude does the saving.
-- For the full setup, a password manager, so Claude can use a password or a key without it showing up in the chat. The setup is built for 1Password. If you use another one, Claude checks whether it can work here.
-- Tailscale, if you want the Mini's screen and what Claude builds within reach away from home. Free for personal use, paid for a business. You can skip it.
+- **A MacMini.** Apple chip, 16 GB of memory, macOS 15 or newer. A used M4 is plenty.
+- **A Claude plan.** Any paid plan. On a Team or Enterprise plan, an owner has to turn on Remote Control in the admin settings first.
+- **A GitHub account.** The free one is fine.
+- **A password manager.** We prefer 1Password, and the setup is built for it. If you use another one, Claude checks if it can work here.
+- **Tailscale (optional).** See your MacMini's screen when you're away from home. Free for personal use, paid for a business.
+
+If you only want the basics, you can skip GitHub and the password manager.
 
 ## Set it up
 
-**1. Get the Mini ready.** Finish Apple's own setup. In System Settings, under Users & Groups, turn on "Automatically log in as" your
-account, so Claude comes back by itself after a power cut. (See "Automatic login" below first.)
+You can do it yourself with the steps below, or send this to Claude and it will walk you through them:
 
-**2. Run this in Terminal, on the Mini.** If it offers to install Apple's command line tools, click Install, wait for it to finish, and run it again.
+```
+Read github.com/mightyconsulting/mighty-macmini and help me set it up.
+```
+
+### 1. Get your MacMini ready
+
+Finish Apple's own setup. Then go to System Settings, Users & Groups, and set "Automatically log in as" to your account. This brings Claude back after a power cut. Read [Automatic login](#automatic-login) first.
+
+### 2. Run the setup
+
+Open Terminal on your MacMini and run this:
 
 ```
 git clone https://github.com/mightyconsulting/mighty-macmini ~/mighty-macmini && ~/mighty-macmini/setup.sh
 ```
 
-It shows the disclaimer first and stops unless you type that you agree to it. Then you choose:
+If it offers to install Apple's command line tools, click Install, wait for it to finish, and run it again.
 
-- **The full setup** is what we use to run our own company: private backups on GitHub, a password manager, alerts, and rules and guards for Claude.
-- **Just the basics** keeps your Mini awake and Claude always there. It adds no rules, guards or GitHub. You set up the rest your own way, and `./setup.sh full` adds the rest whenever you want.
+You'll see the disclaimer first, and you have to agree to it to continue. Then you choose:
 
-It asks for your Mac password once, for the power settings, and opens a browser to sign in to Claude, and to GitHub for the full setup.
+- **The full setup (recommended).** What we use to run our own company: private backups on GitHub, a password manager, alerts, and rules and guards for Claude.
+- **Just the basics.** Your MacMini stays awake and Claude is always available. You set up the rest your own way. Run `./setup.sh full` if you want the rest later.
 
-The full setup ends with the three things that are easiest to do while you're there: connecting 1Password, turning on Screen Sharing, and installing Tailscale. Skip any of them and come back
-with `./setup.sh here`. The key that connects 1Password is the only one you ever paste. Every other key goes into 1Password, from any device, and Claude uses it from there.
+It asks for your Mac password once to change the power settings. Then it opens a browser to sign in to Claude, and to GitHub for the full setup.
 
-**3. Pick up your phone.** Open the Claude app, go to Code, pick the Mini under Devices (it has your Mac's name, and setup shows it at the end) and say:
+The full setup ends with three things that are easiest to do at your MacMini: connecting 1Password, turning on Screen Sharing, and installing Tailscale. You can skip any of them and come back with `./setup.sh here`.
 
-> Finish my setup
+The key that connects 1Password is the only one you ever paste. Every other key goes into 1Password from any device, and Claude uses it from there.
 
-Claude can walk you through the rest from your phone, one step at a time: locking the way in, alerts, the tools you use, and getting your projects organized.
-Or it gives you a short list of what we recommend, and you do it your way. After that you rarely need to sit at the Mini.
+### 3. Finish from your phone
+
+Open the Claude app, go to Code, and pick your MacMini under Devices. Then say:
+
+```
+Finish my setup
+```
+
+Claude walks you through the rest one step at a time: locking down your account, alerts, the tools you use, and your projects. If you'd rather do it your way, you get a short list of what we recommend.
 
 ## Day to day
 
-- **Start something:** in the Claude app, go to Code, pick the Mini under Devices, and say what you need. On a computer it's the same at https://claude.ai/code.
-- **One session per job.** You can have up to 16 going at once. Every session can use all of your projects, so just name the one you mean.
-- **Hand it off:** say what you want at the end, and what it should check with you first. Then close your laptop. Claude keeps going.
-- **Pick it back up:** choose the session from the list, on any device.
-- **Send a photo or a file** right in the chat.
-- **Start fresh often.** When a job is done, use a new session for the next one. What matters is in the project's notes, so you can ask "where were we with the rentals?"
-- **Tell it once.** When you correct Claude, ask it to remember. It writes that down for every session after.
+- **Start a session.** In the Claude app, go to Code, pick your MacMini, and say what you need. On a computer, you can also use https://claude.ai/code.
+- **Use one session per job.** You can have up to 16 going at once. Every session can use all of your projects, so just name the one you mean.
+- **Hand it off.** Say what you want at the end, and what Claude should check with you first. Then close your laptop and Claude keeps going.
+- **Pick it back up.** Choose the session from the list on any device.
+- **Send photos and files.** Add them right in the chat.
+- **Start fresh often.** Use a new session for each new job. Claude keeps the important things in your project's notes, so you can ask "where did we leave off?"
+- **Say it once.** When you correct Claude, ask it to remember. Every session after that will know.
 
 ## Good to know
 
-**The sign-in runs out about every 4 weeks.** That's Claude's rule, and nothing here gets around it. You get a warning 3 days ahead, by Slack, email or a free phone app, whichever you pick. Say "renew the
-login" in any session, tap the link, paste the code back, done. If you miss it, you have to sign in at the Mini or over Screen Sharing.
+### Claude sign-in
 
-**Your Claude account is the way in.** Whoever gets into it can reach the Mini. Turn on "Require trusted devices" in your Claude account settings. Claude
-walks you through it.
+Claude signs you out about every 4 weeks, and we can't change that. You get an alert 3 days ahead. Say "renew the login" in any session, tap the link, and paste the code back. If you miss it, you'll have to sign in at your MacMini or over Screen Sharing.
 
-**Automatic login** means anyone who can touch the Mini can use it, and it only works with FileVault (disk encryption) off. Keep the Mini somewhere
-you'd keep a laptop you never lock. If you'd rather have FileVault on, everything still works, but after a power cut or an update someone has to
-type the password before Claude comes back.
+### Your Claude account
 
-**Claude works in auto mode.** It doesn't ask before every step. A second check looks at what it is about to do, and the rules here tell it to ask before
-it sends, publishes, spends or deletes. That makes mistakes less likely, not impossible. Start with things you can undo.
+Anyone who gets into your Claude account can reach your MacMini. Turn on "Require trusted devices" in your Claude settings. Claude walks you through it in the full setup.
 
-**The guards are a backstop.** They stop Claude from reading or repeating secrets in the usual ways. They are not a vault. Your password manager is.
+### Automatic login
+
+With automatic login on, anyone who can touch your MacMini can use it. It also only works with FileVault (disk encryption) off. Keep your MacMini somewhere you'd leave an unlocked laptop.
+
+You can keep FileVault on instead. Everything still works, but after a power cut or an update, someone has to type the password before Claude comes back.
+
+### Auto mode
+
+The full setup puts Claude in auto mode, so it doesn't ask before every step. A second check looks at what it's about to do, and the rules tell Claude to ask before it sends, publishes, spends or deletes anything. Mistakes are less likely, but they can still happen. Start with things you can undo.
+
+### Guards
+
+The full setup has guards that stop Claude from reading or repeating passwords and keys in the usual ways. They don't catch everything, so keep your passwords and keys in your password manager.
 
 ## What it changes on your Mac
 
-This is the full setup. The basics add only Node, Claude Code, the power settings, the bridge with two background services that watch over it, and a short note in `~/code`.
+This is the full setup. The basics only add Node, Claude Code, the power settings, the bridge with two background services that look after it, and a short note in `~/code`.
 
 | Where | What |
 |---|---|
 | `~/.local` | Node, the GitHub and 1Password command line tools, Claude Code. No Homebrew. |
 | `~/code` | Your projects. |
-| `~/system` | The Mini's own scripts (`bin`), guards (`hooks`) and notes (`CLAUDE.md`). |
+| `~/system` | Your MacMini's own scripts (`bin`), guards (`hooks`) and notes (`CLAUDE.md`). |
 | `~/.claude` | Settings and rules for Claude, and `/scope`, which helps you plan. What you already had stays, and your old settings are kept as `settings.json.before-mighty`. |
-| `~/.claude.json` | Marks `~/code` as a folder you trust, so the bridge can work in it. |
+| `~/.claude.json` | Marks `~/code` as a trusted folder, so the bridge can work in it. |
 | `~/.mighty` | Where the keys for Slack or email alerts are in 1Password. If you use another password manager, its key. |
 | `~/.zprofile` | Two lines, so Terminal finds the tools. |
 | `~/Library/LaunchAgents` | Five background services, all named `com.mighty.*`. |
 | Power settings | Never sleep, start after a power cut, wake for the network. |
-| Your GitHub | One private repo, `mighty-backup`: an hourly copy of the setup, so a broken Mini isn't a lost one. |
+| Your GitHub | One private repo, `mighty-backup`: an hourly copy of the setup, so nothing is lost if your MacMini breaks. |
 
-We don't collect anything, and nothing here updates by itself except Claude Code. To get a newer version: `cd ~/mighty-macmini && git pull && ./setup.sh`
-Rules you changed yourself stay as they are. If there are new ones, setup says so, and Claude adds them when you say "update my rules".
+We don't collect anything.
 
-`./setup.sh check` tests everything. `./setup.sh remove` stops it all and puts your old Claude settings back.
+## Update, check or remove
 
-## We'll set you up
+- **Update:** `cd ~/mighty-macmini && git pull && ./setup.sh`. Only Claude Code updates by itself. Rules you changed stay as they are. If there are new ones, say "update my rules" and Claude adds them.
+- **Check:** `./setup.sh check` tests everything.
+- **Remove:** `./setup.sh remove` stops everything and puts your old Claude settings back.
 
-Would you rather have someone do it with you? https://mightyconsulting.ai
+## Want some help?
+
+We love helping other business owners fully leverage the power of AI. Hire us at https://mightyconsulting.ai
 
 ---
 
