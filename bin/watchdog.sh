@@ -20,7 +20,7 @@ LABEL=com.mighty.bridge
 EXPIRY_WARN_DAYS=3
 FIX="Fix, at the Mini or over Screen Sharing: run claude auth login in Terminal, then ~/system/bin/restart-bridge.sh"
 RENEW="Renew from any session: say \"renew the login\". Claude runs ~/system/bin/renew-login.sh, you approve the link on your phone and paste the code back. No restart needed."
-page="$(cat "$HOME/system/signin-url" 2>/dev/null || true)"; [ -z "$page" ] || RENEW="Renew it from your phone: $page"
+page="$(cat "$HOME/system/signin-url" 2>/dev/null || true)"
 mkdir -p "$ST"
 now=$(date +%s)
 
@@ -100,6 +100,11 @@ case "$exp_ms" in
     if [ $exp_s -le $now ]; then
       alert login-expiry 72000 "Bridge login EXPIRED" "The claude.ai login expired $when. Sessions will fail as their access tokens run out.
 $FIX"
+    elif [ $left -le $((EXPIRY_WARN_DAYS*24)) ] && [ -n "$page" ]; then
+      alert login-expiry 72000 "Your Claude sign-in runs out $when" "Renew it on your phone: $page
+1. Tap Renew, then Open Claude, and approve.
+2. Copy the code Claude shows you, go back to the page, paste it and tap Finish.
+The page needs Tailscale on. If the sign-in runs out first, your Claude sessions stop."
     elif [ $left -le $((EXPIRY_WARN_DAYS*24)) ]; then
       alert login-expiry 72000 "Bridge login expires in ${left}h" "The claude.ai login the bridge uses expires $when. Renew before then, or every session stops.
 $RENEW

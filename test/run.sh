@@ -173,7 +173,7 @@ echo "Sign-in page"
   me Running '["mini.x.ts.net"]'; echo '{"Web":{"mini.x.ts.net:443":{"Handlers":{"/signin":{"Proxy":"http://127.0.0.1:1"}}}}}' > "$T/serve"; "$PG" on >/dev/null 2>&1; ok "never takes the place of something else" "$? $([ -e "$J" ] && echo there)" "1 "; rm "$T/serve"
   touch "$T/tsno"; ok "passes on what Tailscale asks for" "$("$PG" on 2>&1 | grep -c 'f/serve') $([ -e "$J" ] && echo there)" "1 "; rm "$T/tsno"
   : > "$T/tslog"; out="$("$PG" on 2>&1)"; ok "turns on, for the owner only" "$? $(cat "$T/tslog") $(/usr/libexec/PlistBuddy -c 'Print :EnvironmentVariables:SIGNIN_OWNER' "$J")" "0 serve --bg --https=443 --set-path=/signin http://127.0.0.1:8104 me@x"
-  ok "the alert has the link" "$(WATCHDOG_STATE_DIR="$T/w4" bash "$HOME/system/bin/watchdog.sh" | grep -c 'phone: https://mini.x.ts.net/signin/')" 1
+  ok "the alert has the link" "$(WATCHDOG_STATE_DIR="$T/w4" bash "$HOME/system/bin/watchdog.sh" | grep -c 'phone: https://mini.x.ts.net/signin/$')" 1
   echo '{"Web":{"mini.x.ts.net:443":{"Handlers":{"/signin":{"Proxy":"http://127.0.0.1:8104"}}}}}' > "$T/serve"; "$PG" off >/dev/null; ok "turns off" "$(tail -1 "$T/tslog") $([ -e "$J" ] && echo there)$("$PG" status)" "serve --https=443 --set-path=/signin off Off."
   exit $bad
 ); bad=$((bad+$?))
