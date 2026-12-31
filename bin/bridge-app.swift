@@ -6,7 +6,8 @@
 //
 // It takes no instructions: the command below is fixed when it is built (by bridge-app), the environment is rebuilt from a
 // short list, and it only starts a program signed by Anthropic. Run by anything but the bridge's launchd job, it exits.
-//   --check   say whether it would work (Claude's signature, local network, Full Disk Access); starts no bridge
+//   --check   say whether it would work (Claude's signature, Full Disk Access); starts no bridge
+//   --network say whether it can reach the local network. The first time, macOS asks the owner, and a restart with nobody there counts as a no
 import Foundation
 import Security
 
@@ -91,11 +92,11 @@ if args == ["--check"] {
     let ok = signedFile(real)
     say("Claude \((real as NSString).lastPathComponent) signed by Anthropic: \(ok ? "yes" : "NO")")
     if ok { say("starts from this app: \(finish(start(real, ["--version"], input: "y\n", check: true)) == 0 ? "yes" : "NO")") }
-    say("Local network: \(localNetwork() ? "on" : "OFF")")
     say("Full Disk Access: \(fullDiskAccess() ? "on" : "OFF")")
     say("programs it starts have it too: \(finish(start("/bin/dd", ["if=" + guarded, "of=/dev/null", "count=0", "status=none"], input: nil, check: false)) == 0 ? "yes" : "NO")")
     exit(0)
 }
+if args == ["--network"] { say("Local network: \(localNetwork() ? "on" : "OFF")"); exit(0) }
 guard args.isEmpty, ProcessInfo.processInfo.environment["XPC_SERVICE_NAME"] == label, getppid() == 1 else {
     say("only the bridge's own launchd job can start this"); exit(0)
 }

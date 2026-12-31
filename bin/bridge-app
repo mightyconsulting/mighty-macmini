@@ -45,30 +45,33 @@ PLIST
     rm -rf "$APP"; mv "$b" "$APP"; rm -rf "$t"; echo "Made Claude Bridge, in ~/Applications."
   else rm -rf "$t"; echo "Couldn't make Claude Bridge." >&2; return 1; fi
 }
-look() {      # the app checks itself, started by launchd, so macOS judges the app and not whoever ran this
-  [ -x "$RUN" ] || { echo "Claude Bridge isn't there yet."; return 1; }
+ask() {      # the app answers for itself, started by launchd, so macOS judges the app and not whoever ran this. $1: what to ask, $2: its last line
   local j=com.mighty.bridge-app-check o; o="$(mktemp)"; launchctl remove $j 2>/dev/null
-  launchctl submit -l $j -o "$o" -e "$o" -- "$RUN" --check
-  for _ in $(seq 40); do sleep 0.5; grep -q "programs it starts" "$o" && break; done; launchctl remove $j 2>/dev/null
-  awk '/programs it starts/{print; exit} {print}' "$o" | sed 's/^claude-bridge app: //' > "$o.said"; cat "$o.said"
-  local ok=1; grep -q "programs it starts" "$o.said" && ! grep -qE '(signed by Anthropic|starts from this app): NO$' "$o.said" && ok=0
-  LOCAL=off; grep -q 'Local network: on' "$o.said" && LOCAL=on
-  ACCESS=off; grep -q 'Full Disk Access: on' "$o.said" && ACCESS=on; rm -f "$o" "$o.said"; return $ok
+  launchctl submit -l $j -o "$o" -e "$o" -- "$RUN" "$1"
+  for _ in $(seq 40); do sleep 0.5; grep -q "$2" "$o" && break; done; launchctl remove $j 2>/dev/null
+  awk -v last="$2" '$0 ~ last {print; exit} {print}' "$o" | sed -n 's/^claude-bridge app: //p'; rm -f "$o"
 }
+look() {      # does it work, and does it have Full Disk Access (ACCESS)?
+  [ -x "$RUN" ] || { echo "Claude Bridge isn't there yet."; return 1; }
+  local said; said="$(ask --check "programs it starts")"; echo "$said"; ACCESS=off; case "$said" in *"Full Disk Access: on"*) ACCESS=on ;; esac
+  case "$said" in *"programs it starts"*) ;; *) return 1 ;; esac; ! printf '%s\n' "$said" | grep -qE '(signed by Anthropic|starts from this app): NO$'
+}
+network() {      # the first time, this makes macOS ask the owner. So only with a person there, and otherwise only once that was done
+  touch "$KEEP/asked"; case "$(ask --network "Local network")" in *": on") LOCAL=on ;; *) LOCAL=off ;; esac; }
 access() {
-  look >/dev/null || { echo "Claude Bridge doesn't work here yet: bridge-app check" >&2; return 1; }
-  local a=""
-  if [ "$LOCAL" = on ]; then echo "Local network: on."; else
-    echo "Lets Claude reach other things on your network, such as a printer or another computer."
-    printf 'If macOS just asked about Claude Bridge and your local network, click Allow. If not, press Return for the settings and turn it on there.\nType s to skip: '; read -r a || { echo; return 0; }
-    if [ "$a" != s ] && [ "$a" != S ]; then look >/dev/null; if [ "$LOCAL" = off ]; then open "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork"; printf 'Turn on Claude Bridge, then press Return: '; read -r a || true; look >/dev/null; fi; echo "Local network: $LOCAL."; fi; fi
-  if [ "$ACCESS" = on ]; then echo "Full Disk Access is on."; return 0; fi
-  echo "Lets Claude open everything on this MacMini, also Desktop, Documents, Mail and Messages. You can turn it off any time."
-  a=""; printf 'Press Return to open the settings, or type s to skip: '; read -r a || { echo; return 0; }
+  mkdir -p "$KEEP"; look >/dev/null || { echo "Claude Bridge doesn't work here yet: bridge-app check" >&2; return 1; }
+  local a="" new=1; [ ! -e "$KEEP/asked" ] || new=""
+  if [ -n "$new" ]; then
+    printf '\nYour local network: lets Claude reach other things in your home or office, such as a printer or another computer.\nmacOS will ask about Claude Bridge. Press Return, then click Allow. Or type s to skip: '; read -r a || { echo; return 0; }; fi
+  if [ "$a" != s ] && [ "$a" != S ]; then network
+    if [ "$LOCAL" = off ] && [ -n "$new" ]; then printf 'Press Return when you clicked Allow: '; read -r a || true; network; fi
+    if [ "$LOCAL" = on ]; then echo "Local network: on."; else echo "Local network: off. You can turn on Claude Bridge in System Settings, Privacy & Security, Local Network."; fi; fi
+  if [ "$ACCESS" = on ]; then echo "Full Disk Access: on."; return 0; fi
+  printf '\nFull Disk Access: lets Claude open everything on this MacMini, also Desktop, Documents, Mail and Messages. You can turn it off any time.\nPress Return to open the settings, or type s to skip: '; read -r a || { echo; return 0; }
   if [ "$a" = s ] || [ "$a" = S ]; then return 0; fi
   open -R "$APP"; open "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
   printf 'Turn on Claude Bridge in the list. If it is not there, drag it in from the Finder window.\nIf macOS offers to quit it, choose Later. Then press Return: '; read -r a || true
-  look >/dev/null; if [ "$ACCESS" = on ]; then echo "It's on."; else echo "It isn't on yet. To come back to it: ~/system/bin/bridge-app access"; fi
+  look >/dev/null; if [ "$ACCESS" = on ]; then echo "Full Disk Access: on."; else echo "It isn't on yet. To come back to it: ~/system/bin/bridge-app access"; fi
 }
 
 reload() {   # put the plist in $1 in place and start the bridge from it
@@ -93,12 +96,12 @@ switch() {
 }
 
 case "${1:-}" in
-  check) if from_app "$P"; then echo "The bridge starts from the app."; else echo "The bridge starts Claude directly."; fi; look ;;
+  check) if from_app "$P"; then echo "The bridge starts from the app."; else echo "The bridge starts Claude directly."; fi; look; ok=$?; if [ -e "$KEEP/asked" ]; then network; echo "Local network: $LOCAL"; fi; exit $ok ;;
   build) build ;;
   access) person; access; if ! from_app "$P"; then echo "To start the bridge from the app: ~/system/bin/bridge-app on"; elif [ "$ACCESS" = on ]; then echo "If you just turned it on, it counts after the next restart of the bridge."; [ ! -x "$HERE/restart-bridge.sh" ] || echo "To do that now: ~/system/bin/restart-bridge.sh"; fi ;;
   on) person; mkdir -p "$KEEP"; [ -f "$P" ] || { echo "There is no bridge here yet." >&2; exit 1; }
     if from_app "$P"; then echo "Already on."; exit 0; fi
-    build && look || { echo "Not ready, so nothing was changed." >&2; exit 1; }; access
+    build && look >/dev/null || { echo "Not ready, so nothing was changed." >&2; exit 1; }; access
     N="$(mktemp)"; cp "$P" "$N"
     buddy -c 'Delete :AssociatedBundleIdentifiers' "$N" >/dev/null
     buddy -c 'Delete :ProgramArguments' -c 'Add :ProgramArguments array' -c "Add :ProgramArguments:0 string $RUN" -c "Add :AssociatedBundleIdentifiers string $ID" "$N" >/dev/null
