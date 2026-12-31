@@ -73,7 +73,7 @@ func finish(_ pid: pid_t) -> Int32 {
 }
 
 /// Only Full Disk Access can open this file, and macOS refuses without asking. Opened, never read.
-let guarded = home + "/Library/Application Support/com.apple.TCC/TCC.db"
+let guarded = "/Library/Application Support/com.apple.TCC/TCC.db"      // not the one in the home folder: macOS 27 has none there
 func fullDiskAccess() -> Bool { let f = open(guarded, O_RDONLY); if f >= 0 { close(f) }; return f >= 0 }
 
 /// Asks who is on the local network, the way every Mac does (Bonjour). macOS refuses it until the owner allows this app, and asks them the first time.
