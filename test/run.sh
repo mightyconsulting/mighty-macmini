@@ -149,6 +149,9 @@ WATCHDOG_STATE_DIR="$T/w1" bash "$W" >/dev/null; "$HOME/system/bin/restart-bridg
 touch -t 202601010000 "$HOME/.mighty-backup/.git/config" "$HOME/.mighty-backup/.git/last-ok"
 ok "says when the backup stopped" "$(WATCHDOG_STATE_DIR="$T/w3" bash "$W" | grep -c "Subject.*Backup hasn")" 1
 
+L="$HOME/Library/Logs/mighty-bridge.err.log"; chk() { bash "$HERE/setup.sh" check </dev/null 2>&1 | grep -c "NO   the bridge has no sign-in"; }
+printf 'You must be logged in\nclaude-bridge app: starting x\n' > "$L"; ok "a sign-in problem from before the last start doesn't count" "$(chk)" 0; echo "You must be logged in" >> "$L"; ok "one after it does" "$(chk)" 1; rm "$L"
+
 echo "A bridge from before the app"
 (
   bad=0; export HOME="$T/older"; fake launchctl 'S='"$T/state"'; echo "$*" >> $S/log; case "$1" in bootstrap) touch $S/$(basename "$3" .plist);; print) [ -e $S/${2##*/} ] && echo "	state = running";; list) echo "$$	0	com.mighty.bridge";; esac'

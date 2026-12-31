@@ -208,7 +208,8 @@ check() {
   local bad=0; t() { local what="$1"; shift; if "$@" >/dev/null 2>&1; then echo "  yes  $what"; else echo "  NO   $what"; bad=$((bad+1)); fi; }
   t "the bridge is running" sh -c "launchctl print '$DOMAIN/$BRIDGE' | grep -q 'state = running'"
   local elog="$HOME/Library/Logs/mighty-bridge.err.log"      # only the last 10 minutes: older lines are from before a fix
-  t "the bridge has no sign-in or trust problem" sh -c "[ -z \"\$(find '$elog' -mmin -10 2>/dev/null)\" ] || ! tail -n 20 '$elog' | grep -qE 'not trusted|must be logged in'"
+  no_trouble() { [ -z "$(find "$elog" -mmin -10 2>/dev/null)" ] || ! tail -n 20 "$elog" | awk '/claude-bridge app: starting/ {n=0} {l[n++]=$0} END {for (i=0; i<n; i++) print l[i]}' | grep -qE 'not trusted|must be logged in'; }      # and only since the bridge last started
+  t "the bridge has no sign-in or trust problem" no_trouble
   t "Claude is signed in" sh -c "claude auth status 2>&1 | grep -q '\"loggedIn\": true'"
   basic || t "GitHub is signed in" gh auth status
   t "never sleeps, starts after a power cut" sh -c "pmset -g | grep -qE '^ *sleep +0' && pmset -g | grep -qE '^ *autorestart +1'"
