@@ -30,7 +30,7 @@ case "$tool" in
     [ -z "$cmd" ] && exit 0
 
     # Any launchctl verb that changes the bridge, or the restart script (which is for a person in Terminal).
-    if printf '%s' "$cmd" | grep -Eq "launchctl[[:space:]]+(bootout|bootstrap|kickstart|kill|load|unload|remove|stop|start|enable|disable)[^|;&]*${BRIDGE}|restart-bridge\.sh"; then
+    if printf '%s' "$cmd" | grep -Eq "launchctl[[:space:]]+(bootout|bootstrap|kickstart|kill|load|unload|remove|stop|start|enable|disable)[^|;&]*${BRIDGE}|restart-bridge\.sh|bridge-app[\"']?[[:space:]]+(on|off)([^a-z]|$)"; then
       deny "Blocked: launchctl targeting the remote-control bridge kills the live session (this one). Other launchctl service management is allowed -- just not com.mighty.bridge."
     fi
 

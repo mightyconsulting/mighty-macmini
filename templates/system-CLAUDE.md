@@ -18,6 +18,9 @@ what is new, keep what they changed or added, tell them what changed, and remove
 - `com.mighty.bridge` (launchd) runs `claude remote-control` in `~/code`, for up to 16 sessions. It is how the owner's phone and
   laptop reach this Mini. It starts when the owner's account logs in, and restarts if it dies.
 - It needs `~/code` marked as trusted in `~/.claude.json`, or it stops with "Workspace not trusted". The setup does that.
+- **Claude Bridge** (`~/Applications`) is the small app the bridge starts from. macOS ties permissions such as Full Disk Access to it, so they stay when Claude updates.
+  `~/system/bin/bridge-app check` says whether it is used, and whether Full Disk Access is on. A Mini from before version 1.2 changes over when a person runs `~/system/bin/bridge-app on` in Terminal:
+  it asks about Full Disk Access and restarts the bridge. Never remake the app when it works: macOS would forget its permissions.
 - Logs: `~/Library/Logs/mighty-bridge.{out,err}.log`.
 - **Claude never stops, reloads or edits it.** That ends every live session. A person restarts it, in Terminal at the Mini or over
   Screen Sharing: `~/system/bin/restart-bridge.sh`.
@@ -27,6 +30,9 @@ what is new, keep what they changed or added, tell them what changed, and remove
 - **Before it does** (the watchdog warns 3 days ahead): run `~/system/bin/renew-login.sh start`, send the owner the link, and when they paste the
   code back run `~/system/bin/renew-login.sh code '<code>'`. No restart. That code works once, so it is fine in the chat.
 - **After it did,** no session can start. The owner runs `claude auth login` at the Mini or over Screen Sharing, then `restart-bridge.sh`.
+- **The sign-in page** lets the owner do it from their phone, without a session: `~/system/bin/signin-page on` (or `off`, `status`). It needs Tailscale on the Mini and the phone, and
+  only opens for the owner's own Tailscale account. When it is on, the alert has the link. It says so if HTTPS Certificates have to be turned on in Tailscale first.
+  Never open or press anything on Claude's own sign-in page yourself: Anthropic's terms don't allow it.
 - `~/system/bin/renew-login.sh status` shows the date.
 
 ## The password manager (1Password)
@@ -60,7 +66,7 @@ That is for the one key that connects 1Password. Any other key, the owner saves 
 
 ## Known traps
 
-- **Desktop, Documents, Downloads:** macOS can hold a program forever on these while it waits for someone to click Allow. Keep work in `~/code`.
+- **Desktop, Documents, Downloads:** without Full Disk Access, macOS can hold a program forever on these while it waits for someone to click Allow. Keep work in `~/code`.
 - **Folders synced by Dropbox, iCloud or Google Drive** can do the same. Use the service's API, or have the owner copy the files into `~/code`.
 - **Over SSH, `claude auth status` says signed out** even when it isn't: the keychain is only open in the owner's own session. A sign-in done over
   SSH lands in `~/.claude/.credentials.json`, which the bridge ignores. Sign in at the Mini or over Screen Sharing.

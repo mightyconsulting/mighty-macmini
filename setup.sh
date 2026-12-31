@@ -15,6 +15,7 @@
 set -euo pipefail
 NODE_VERSION=24.22.1 GH_VERSION=2.108.0 OP_VERSION=2.44.0
 HERE="$(cd "$(dirname "$0")" && pwd)"; BIN="$HOME/.local/bin"; AGENTS="$HOME/Library/LaunchAgents"; DOMAIN="gui/$(id -u)"; BRIDGE=com.mighty.bridge
+APP="$HOME/Applications/Claude Bridge.app/Contents/MacOS/claude-bridge"
 BASIC_JOBS="com.mighty.watchdog com.mighty.log-rotate com.mighty.update-check"; JOBS="$BASIC_JOBS com.mighty.backup com.mighty.worktree-sweeper"; CHOICE="$HOME/system/setup-choice"
 export PATH="$BIN:$PATH"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
@@ -96,7 +97,7 @@ files() {
   mkdir -p "$HOME/system/bin" "$HOME/code" "$HOME/Library/Logs"
   if basic; then
     say "The bridge's own scripts"
-    for b in watchdog.sh log-rotate.sh renew-login.sh restart-bridge.sh notify alerts-set on-screen mighty-update; do install -m 755 "$HERE/bin/$b" "$HOME/system/bin/"; done
+    for b in watchdog.sh log-rotate.sh renew-login.sh restart-bridge.sh notify alerts-set on-screen mighty-update bridge-app bridge-app.swift signin-page signin-page.mjs; do install -m 755 "$HERE/bin/$b" "$HOME/system/bin/"; done
     notify_conf; /usr/bin/python3 "$HERE/templates/config.py" basic; about; return
   fi
   say "Rules, guards and settings"
@@ -135,11 +136,25 @@ EOF
   plutil -lint -s "$TMP/$label.plist"; mkdir -p "$AGENTS"
 }
 
+app() {      # Claude Bridge: the small app the bridge starts from, so macOS permissions stay when Claude updates
+  say "Claude Bridge: keeps macOS permissions when Claude updates"
+  "$HOME/system/bin/bridge-app" build || echo "Not made, so the bridge starts Claude directly. Everything else works the same."
+}
+access() {      # before the bridge starts, because macOS only looks at this when a program starts
+  running && return 0; [ -x "$APP" ] && [ -t 0 ] || return 0
+  say "Full Disk Access (you can skip this)"; "$HOME/system/bin/bridge-app" access || true
+}
+running() { launchctl print "$DOMAIN/$BRIDGE" >/dev/null 2>&1; }
+from_app() { grep -qsF "<string>$APP</string>" "$AGENTS/$BRIDGE.plist"; }
+same_plist() { /usr/bin/python3 -c 'import plistlib,sys;a,b=[plistlib.load(open(p,"rb")) for p in sys.argv[1:]];sys.exit(a!=b)' "$1" "$2" 2>/dev/null; }
+
 bridge() {
   say "The bridge: how your phone and laptop reach Claude here"
-  plist "$BRIDGE" '<key>KeepAlive</key><true/><key>RunAtLoad</key><true/><key>ProcessType</key><string>Standard</string>' mighty-bridge /bin/sh -c "echo y | exec '$BIN/claude' remote-control --name mighty --spawn same-dir --capacity 16"
-  if launchctl print "$DOMAIN/$BRIDGE" >/dev/null 2>&1; then      # reloading it would end every live session
-    if cmp -s "$TMP/$BRIDGE.plist" "$AGENTS/$BRIDGE.plist"; then echo "Already running."; else echo "Already running, with older settings. To take the new ones: ./setup.sh remove, then ./setup.sh"; fi; return
+  local when='<key>KeepAlive</key><true/><key>RunAtLoad</key><true/><key>ProcessType</key><string>Standard</string>'
+  if [ -x "$APP" ] && { from_app || ! running; }; then plist "$BRIDGE" "$when<key>AssociatedBundleIdentifiers</key><string>com.mighty.claude-bridge</string>" mighty-bridge "$APP"
+  else plist "$BRIDGE" "$when" mighty-bridge /bin/sh -c "echo y | exec '$BIN/claude' remote-control --name mighty --spawn same-dir --capacity 16"; fi
+  if running; then      # reloading it would end every live session
+    if same_plist "$TMP/$BRIDGE.plist" "$AGENTS/$BRIDGE.plist"; then echo "Already running."; else echo "Already running, with older settings. To take the new ones: ./setup.sh remove, then ./setup.sh"; fi; return
   fi
   install -m 644 "$TMP/$BRIDGE.plist" "$AGENTS/"; launchctl bootstrap "$DOMAIN" "$AGENTS/$BRIDGE.plist"; echo "Started. It starts with the Mac, and again if it ever dies."
 }
@@ -160,6 +175,7 @@ jobs() {
   for j in $list; do
     if cmp -s "$TMP/$j.plist" "$AGENTS/$j.plist" && launchctl print "$DOMAIN/$j" >/dev/null 2>&1; then echo "on: $j"; continue; fi
     install -m 644 "$TMP/$j.plist" "$AGENTS/"; launchctl bootout "$DOMAIN/$j" 2>/dev/null || true; launchctl bootstrap "$DOMAIN" "$AGENTS/$j.plist"; echo "on: $j"; done
+  if [ -f "$AGENTS/com.mighty.signin.plist" ]; then "$HOME/system/bin/signin-page" on >/dev/null 2>&1 && echo "on: the sign-in page" || echo "The sign-in page didn't come back. Try: ~/system/bin/signin-page on"; fi      # so it runs the new version
 }
 
 here() {      # everything that needs a person at the Mini, in one go, so the rest can be done from a phone
@@ -198,6 +214,8 @@ check() {
   t "never sleeps, starts after a power cut" sh -c "pmset -g | grep -qE '^ *sleep +0' && pmset -g | grep -qE '^ *autorestart +1'"
   local list="$JOBS"; if basic; then list="$BASIC_JOBS"; fi
   for j in $list; do t "background job: ${j#com.mighty.}" launchctl print "$DOMAIN/$j"; done
+  if from_app; then t "the bridge's app works" "$HOME/system/bin/bridge-app" check; fi
+  if [ -f "$AGENTS/com.mighty.signin.plist" ]; then t "the sign-in page is on" "$HOME/system/bin/signin-page" status; fi
   basic || t "the setup is backed up" /bin/bash "$HOME/system/bin/backup.sh"
   t "the watchdog sees no problem" env WATCHDOG_DRY_RUN=1 WATCHDOG_STATE_DIR="$TMP/w" WATCHDOG_LOG="$TMP/w.log" "$HOME/system/bin/watchdog.sh"
   [ ! -f "$HOME/.op/service-account.env" ] || t "1Password answers" "$HOME/system/bin/op-items"
@@ -216,17 +234,18 @@ check() {
 remove() {
   say "Remove"
   printf 'This ends every live Claude session on this Mini and stops the background jobs. Your projects stay. Go ahead? [y/N] '; read -r a; [ "$a" = y ] || [ "$a" = Y ] || exit 1
-  for j in $JOBS "$BRIDGE"; do launchctl bootout "$DOMAIN/$j" 2>/dev/null || true; rm -f "$AGENTS/$j.plist"; done
+  if [ -f "$AGENTS/com.mighty.signin.plist" ]; then "$HOME/system/bin/signin-page" off || true; fi
+  for j in $JOBS "$BRIDGE"; do launchctl bootout "$DOMAIN/$j" 2>/dev/null || true; rm -f "$AGENTS/$j.plist"; done; rm -rf "$HOME/Applications/Claude Bridge.app"
   local s="$HOME/.claude/settings.json"
   if [ -f "$s.before-mighty" ]; then mv "$s.before-mighty" "$s"; echo "Your old Claude settings are back."; elif [ -f "$s" ] && ! basic; then mv "$s" "$s.mighty"; echo "Claude's settings were moved to $s.mighty"; fi
   echo "Left in place: ~/code, ~/system, ~/.claude/CLAUDE.md, the tools in ~/.local and the power settings. To let it sleep again: sudo pmset -a sleep 1"
 }
 
 case "${1:-all}" in
-  all|basic|full) before; agree; if [ "${1:-all}" = all ]; then choose; else choose "$1"; fi; tools; power; signin; files; bridge; jobs; basic || here; sleep 5; check
+  all|basic|full) before; agree; if [ "${1:-all}" = all ]; then choose; else choose "$1"; fi; tools; power; signin; files; app; basic || access; bridge; jobs; basic || here; sleep 5; check
     printf '\n\033[1mClaude lives on your MacMini now.\033[0m Open the Claude app on your phone, go to Code, pick your MacMini under Devices (it is called %s) and say:\n\n    Finish my setup\n\n' "$(hostname -s)" ;;
   files) agree; choose; files ;;
-  update) agree; choose; tools; files; bridge; jobs ;;
+  update) agree; choose; tools; files; app; bridge; jobs ;;
   here) if basic; then stop "this is part of the full setup: ./setup.sh full"; fi; here ;;
   check|remove) "$1" ;;
   *) sed -n '2,13p' "$0"; exit 2 ;;

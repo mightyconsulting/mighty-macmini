@@ -20,6 +20,7 @@ LABEL=com.mighty.bridge
 EXPIRY_WARN_DAYS=3
 FIX="Fix, at the Mini or over Screen Sharing: run claude auth login in Terminal, then ~/system/bin/restart-bridge.sh"
 RENEW="Renew from any session: say \"renew the login\". Claude runs ~/system/bin/renew-login.sh, you approve the link on your phone and paste the code back. No restart needed."
+page="$(cat "$HOME/system/signin-url" 2>/dev/null || true)"; [ -z "$page" ] || RENEW="Renew it from your phone: $page"
 mkdir -p "$ST"
 now=$(date +%s)
 

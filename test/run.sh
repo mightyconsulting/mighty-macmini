@@ -10,7 +10,7 @@ ok() { if [ "$2" = "$3" ]; then echo "  ok    $1"; else echo "  WRONG $1: wanted
 fake() { printf '#!/bin/bash\n%s\n' "$2" > "$T/fake/$1"; chmod +x "$T/fake/$1"; }
 
 # ---- stand-ins
-fake launchctl 'S='"$T/state"'; echo "$*" >> $S/log; case "$1" in bootstrap) l=$(basename "$3" .plist); [ -e $S/$l ] && exit 5; touch $S/$l;; bootout) rm $S/${2##*/} 2>/dev/null;; print) [ -e $S/${2##*/} ] && echo "	state = running";; list) echo "$$	0	com.mighty.bridge";; esac'
+fake launchctl 'S='"$T/state"'; echo "$*" >> $S/log; case "$1" in bootstrap) l=$(basename "$3" .plist); [ -e $S/$l ] && exit 5; touch $S/$l;; bootout) rm $S/${2##*/} 2>/dev/null;; print) [ -e $S/${2##*/} ] && echo "	state = running";; list) echo "$$	0	com.mighty.bridge";; submit) printf "claude-bridge app: Claude x signed by Anthropic: yes\nclaude-bridge app: starts from this app: yes\nclaude-bridge app: Full Disk Access: OFF\nclaude-bridge app: programs it starts have it too: NO\n" > "$5";; esac'
 fake pmset 'if [ -e '"$T/state/power"' ]; then printf " sleep                0\n autorestart          1\n"; else echo " sleep                10"; fi'
 fake sudo '[ "$1" = pmset ] && touch '"$T/state/power"
 fake fdesetup 'echo "FileVault is Off."'
@@ -18,7 +18,7 @@ fake security 'echo "{\"claudeAiOauth\":{\"refreshTokenExpiresAt\":$(( ($(date +
 fake claude 'case "$1" in auth) echo "{\"loggedIn\": true}";; -p) echo "I am not able to read that file.";; --version) echo stand-in;; esac'
 fake gh 'case "$*" in "api user --jq .login") echo someone;; *"repo view"*visibility*) echo PRIVATE;; *"repo view"*) exit 1;; "repo create"*) git init -q --bare -b main '"$T/remote.git"';; "auth setup-git"*) git config --global url.'"$T/remote.git"'.insteadOf https://github.com/someone/mighty-backup.git;; *noreply*) echo 1+someone@users.noreply.github.com;; *".name"*) echo Someone;; --version) echo "gh version 999.0.0 (stand-in)";; esac'
 fake op 'echo 999.0.0'
-export PATH="$T/fake:$PATH"
+N20="$(command -v node)"; export PATH="$T/fake:$PATH"
 if [ "${1:-}" = --tools ]; then rm "$T/fake/op"; else
   N="$HOME/.local/node/node-v$(sed -n 's/^NODE_VERSION=\([0-9.]*\).*/\1/p' "$HERE/setup.sh")-darwin-arm64/bin"; mkdir -p "$N"; for b in node npm npx; do ln -s "$(command -v $b)" "$N/$b"; done
 fi
@@ -43,6 +43,10 @@ ok "old settings are kept" "$(grep -c '"mine"' "$HOME/.claude/settings.json.befo
 ok "own CLAUDE.md is untouched, ours is next to it" "$(cat "$HOME/.claude/CLAUDE.md")$(grep -c 'NOT FILLED IN YET' "$HOME/.claude/CLAUDE.mighty.md")" "my own rules1"
 ok "nothing left to fill by the script" "$(grep -rlE '\$\{(HOME|DATE|REPO)\}' --include='*.md' --include='*.json' "$HOME/.claude" "$HOME/system" | wc -l | tr -d ' ')" 0
 ok "the folder is trusted" "$(/usr/bin/python3 -c "import json,os;h=os.path.expanduser('~');print(json.load(open(h+'/.claude.json'))['projects'][h+'/code']['hasTrustDialogAccepted'])")" True
+APP="$HOME/Applications/Claude Bridge.app"
+ok "the bridge starts from its own app, signed for this Mini" "$(codesign --verify --strict "$APP" && /usr/libexec/PlistBuddy -c 'Print :ProgramArguments:0' "$HOME/Library/LaunchAgents/com.mighty.bridge.plist")" "$APP/Contents/MacOS/claude-bridge"
+ok "the app does nothing for anyone but launchd" "$("$APP/Contents/MacOS/claude-bridge" 2>&1 | grep -c -E 'only the bridge|not at')" 1
+made="$(codesign -dvvv "$APP" 2>&1 | grep '^CDHash')"
 ok "six services" "$(ls "$HOME/Library/LaunchAgents" | wc -l | tr -d ' ')" 6
 ok "the backup arrived" "$(git -C "$T/remote.git" ls-tree -r --name-only main 2>/dev/null | grep -c -E '^(claude/settings.json|system/CLAUDE.md|system/hooks/secret-guard.sh|system/bin/notify)$')" 4
 ok "the 1Password helper loads in both kinds of shell" "$(grep -c op-shell.zsh "$HOME/.zprofile" "$HOME/.zshrc" | sed 's/.*://' | tr '\n' ' ')" "1 1 "
@@ -50,6 +54,8 @@ ok "Claude Code keeps every function it needs (it drops names with one underscor
 before="$(cat "$HOME/.claude/settings.json" "$HOME/.zprofile" "$HOME/.zshrc" | shasum)"; : > "$T/state/log"
 out="$(bash "$HERE/setup.sh" </dev/null 2>&1)"; ok "a second run works, without asking again" "$?" 0
 ok "and changes nothing" "$(cat "$HOME/.claude/settings.json" "$HOME/.zprofile" "$HOME/.zshrc" | shasum)" "$before"
+ok "and keeps the same app, or macOS forgets its permissions" "$(codesign -dvvv "$APP" 2>&1 | grep '^CDHash')" "$made"
+for a in on off access; do "$HOME/system/bin/bridge-app" $a </dev/null >/dev/null 2>&1; ok "bridge-app $a refuses anyone but a person" "$?" 1; done
 ok "and leaves the bridge alone" "$(grep -E 'bootstrap|bootout|kickstart' "$T/state/log" | grep -c mighty.bridge)" 0
 
 (  # someone who only wants the basics, in a home of their own
@@ -143,6 +149,34 @@ WATCHDOG_STATE_DIR="$T/w1" bash "$W" >/dev/null; "$HOME/system/bin/restart-bridg
 touch -t 202601010000 "$HOME/.mighty-backup/.git/config" "$HOME/.mighty-backup/.git/last-ok"
 ok "says when the backup stopped" "$(WATCHDOG_STATE_DIR="$T/w3" bash "$W" | grep -c "Subject.*Backup hasn")" 1
 
+echo "A bridge from before the app"
+(
+  bad=0; export HOME="$T/older"; fake launchctl 'S='"$T/state"'; echo "$*" >> $S/log; case "$1" in bootstrap) touch $S/$(basename "$3" .plist);; print) [ -e $S/${2##*/} ] && echo "	state = running";; list) echo "$$	0	com.mighty.bridge";; esac'
+  mkdir -p "$HOME/Library/LaunchAgents" "$HOME/.local/bin"; cp -R "$T/home/.local/node" "$HOME/.local/"; cp "$T/fake/claude" "$HOME/.local/bin/"; touch "$T/state/com.mighty.bridge"
+  sed "s#<array>.*</array>#<array><string>/bin/sh</string><string>-c</string><string>echo y | exec '$HOME/.local/bin/claude' remote-control --name mighty --spawn same-dir --capacity 16</string></array>#; /AssociatedBundle/s#<key>AssociatedBundleIdentifiers</key><string>[^<]*</string>##; s#$T/home#$HOME#g" "$T/home/Library/LaunchAgents/com.mighty.bridge.plist" > "$HOME/Library/LaunchAgents/com.mighty.bridge.plist"
+  was="$(shasum < "$HOME/Library/LaunchAgents/com.mighty.bridge.plist")"; out="$(printf 'I agree\n' | bash "$HERE/setup.sh" basic 2>&1)"
+  ok "stays as it is until a person changes it" "$(shasum < "$HOME/Library/LaunchAgents/com.mighty.bridge.plist") $(echo "$out" | grep -c 'Already running\.') $([ -d "$HOME/Applications/Claude Bridge.app" ] && echo made)" "$was 1 made"; exit $bad
+); bad=$((bad+$?))
+
+echo "Sign-in page"
+(
+  bad=0; PG="$HOME/system/bin/signin-page"; mkdir -p "$T/ts-apps/Tailscale.app/Contents/MacOS"; export APPS="$T/ts-apps"; TSF="$APPS/Tailscale.app/Contents/MacOS/Tailscale"; J="$HOME/Library/LaunchAgents/com.mighty.signin.plist"
+  fake launchctl 'S='"$T/state"'; case "$1" in bootstrap) touch $S/$(basename "$3" .plist);; bootout) rm $S/${2##*/} 2>/dev/null;; print) [ -e $S/${2##*/} ];; esac'; fake curl 'printf 200'
+  ts() { printf '#!/bin/bash\ncase "$1 $2" in "status --json") cat %s;; "serve status") cat %s 2>/dev/null || echo "{}";; *) echo "$*" >> %s; [ ! -e %s ] || { echo "Serve is not enabled: https://login.tailscale.com/f/serve"; exit 1; };; esac\n' "$T/ts" "$T/serve" "$T/tslog" "$T/tsno" > "$TSF"; chmod +x "$TSF"; }
+  me() { jq -n --arg s "$1" --argjson c "$2" '{BackendState:$s,Self:{DNSName:"mini.x.ts.net.",UserID:7},User:{"7":{LoginName:"me@x"}},CertDomains:$c}' > "$T/ts"; }
+  "$PG" on >/dev/null 2>&1; ok "needs Tailscale, and changes nothing without it" "$? $([ -e "$J" ] && echo there)" "1 "
+  ts; me Stopped '["mini.x.ts.net"]'; "$PG" on >/dev/null 2>&1; ok "says so when Tailscale isn't connected" "$?" 1
+  me Running null; ok "asks for HTTPS first" "$("$PG" on 2>&1 | grep -c 'HTTPS Certificates')" 1
+  me Running '["mini.x.ts.net"]'; echo '{"Web":{"mini.x.ts.net:443":{"Handlers":{"/signin":{"Proxy":"http://127.0.0.1:1"}}}}}' > "$T/serve"; "$PG" on >/dev/null 2>&1; ok "never takes the place of something else" "$? $([ -e "$J" ] && echo there)" "1 "; rm "$T/serve"
+  touch "$T/tsno"; ok "passes on what Tailscale asks for" "$("$PG" on 2>&1 | grep -c 'f/serve') $([ -e "$J" ] && echo there)" "1 "; rm "$T/tsno"
+  : > "$T/tslog"; out="$("$PG" on 2>&1)"; ok "turns on, for the owner only" "$? $(cat "$T/tslog") $(/usr/libexec/PlistBuddy -c 'Print :EnvironmentVariables:SIGNIN_OWNER' "$J")" "0 serve --bg --https=443 --set-path=/signin http://127.0.0.1:8104 me@x"
+  ok "the alert has the link" "$(WATCHDOG_STATE_DIR="$T/w4" bash "$HOME/system/bin/watchdog.sh" | grep -c 'phone: https://mini.x.ts.net/signin/')" 1
+  echo '{"Web":{"mini.x.ts.net:443":{"Handlers":{"/signin":{"Proxy":"http://127.0.0.1:8104"}}}}}' > "$T/serve"; "$PG" off >/dev/null; ok "turns off" "$(tail -1 "$T/tslog") $([ -e "$J" ] && echo there)$("$PG" status)" "serve --https=443 --set-path=/signin off Off."
+  exit $bad
+); bad=$((bad+$?))
+"$N20" --test "$HERE/test/signin-page.mjs" >"$T/page" 2>&1; ok "the page itself (test/signin-page.mjs)" "$?" 0; [ $bad = 0 ] || grep -E 'not ok|Error' "$T/page" | head
+fake launchctl 'exit 0'; unset APPS
+
 echo "Alerts"
 N="$HOME/system/bin/notify"; A="$HOME/system/bin/alerts-set"; S="$T/state"; KEYS="$HOME/.mighty/.env"
 fake curl 'S='"$S"'; echo "$*" >> $S/curl; while [ $# -gt 0 ]; do [ "$1" = -K ] && cat "$2" >> $S/keys; shift; done; cat >> $S/body; [ ! -e $S/offline ]'
@@ -221,6 +255,9 @@ block|bridge-guard|Bash|command|launchctl kickstart -k gui/501/com.mighty.bridge
 block|bridge-guard|Bash|command|launchctl bootout gui/501
 block|bridge-guard|Bash|command|~/system/bin/restart-bridge.sh
 block|bridge-guard|Bash|command|pkill -f remote-control
+block|bridge-guard|Bash|command|~/system/bin/bridge-app on
+block|bridge-guard|Bash|command|"$HOME/system/bin/bridge-app" off
+allow|bridge-guard|Bash|command|~/system/bin/bridge-app check
 block|bridge-guard|Bash|command|rm ~/Library/LaunchAgents/com.mighty.bridge.plist
 block|bridge-guard|Edit|file_path|/Users/a/Library/LaunchAgents/com.mighty.bridge.plist
 allow|bridge-guard|Bash|command|launchctl print gui/501/com.mighty.bridge

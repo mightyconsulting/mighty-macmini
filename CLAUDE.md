@@ -17,6 +17,8 @@ Working on the repo itself:
   plain words for the owner, and what has to be done at the Mini starts with "At your MacMini:". Changing `DISCLAIMER.md` means everyone has to go to their Mini to accept it. A withdrawn version: delete its tag.
   The public key is `templates/signers`. To replace it, the version that brings the new one is signed with the old one. Never commit the private one.
 - A new file that `setup.sh` puts on the Mini also goes in `KEEP` in `bin/mighty-update`, or an update can't take it back.
+- **Claude Bridge** is made on each Mini from `bin/bridge-app.swift`, signed for that Mini only. Making it again loses its Full Disk Access, so `build` never replaces one that works. A changed app only reaches new
+  Minis; if everyone has to get it, that is an "At your MacMini:" step.
 - Guards let the command through when they fail themselves.
 - The disclaimer is `DISCLAIMER.md`; `setup.sh` (`agree`) shows all of it and the README has a short version. Never call the setup safe or secure anywhere. Its legal part follows Texas law:
   it has to name **our own negligence** in so many words, stay in bold capitals and mention merchantability, or it may not count (Dresser v. Page Petroleum, 853 S.W.2d 505; Bus. & Com. Code 1.201(b)(10), 2.316).

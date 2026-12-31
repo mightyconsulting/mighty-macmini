@@ -87,7 +87,13 @@ Claude walks you through the rest one step at a time: locking down your account,
 
 ### Claude sign-in
 
-Claude signs you out about every 4 weeks, and we can't change that. You get an alert 3 days ahead. Say "renew the login" in any session, tap the link, and paste the code back. If you miss it, you'll have to sign in at your MacMini or over Screen Sharing.
+Claude signs you out about every 4 weeks, and we can't change that. You get an alert 3 days ahead. Say "renew the login" in any session, tap the link, and paste the code back.
+
+With Tailscale you can also have a private page for it on your MacMini. Say "turn on the sign-in page", and open it on your phone. The alert then has the link. If you miss it, you'll have to sign in at your MacMini or over Screen Sharing.
+
+### Full Disk Access
+
+You decide if Claude can open everything on your MacMini, also Desktop, Documents, Mail and Messages. The full setup asks, and you can skip it. macOS gives this permission to Claude Bridge, a small app the setup makes on your MacMini, so it stays when Claude updates. To change it later, go to System Settings, Privacy & Security, Full Disk Access.
 
 ### Your Claude account
 
@@ -109,7 +115,7 @@ The full setup has guards that stop Claude from reading or repeating passwords a
 
 ## What it changes on your Mac
 
-This is the full setup. The basics only add Node, Claude Code, the power settings, the bridge, three background services (two look after the bridge, one looks for new versions), and a short note in `~/code`.
+This is the full setup. The basics only add Node, Claude Code, the power settings, the bridge and its app, three background services (two look after the bridge, one looks for new versions), and a short note in `~/code`.
 
 | Where | What |
 |---|---|
@@ -122,7 +128,8 @@ This is the full setup. The basics only add Node, Claude Code, the power setting
 | `~/.local/share/mighty` | Which version you have, and a copy of the one before it. |
 | `~/.zprofile` | Two lines, so Terminal finds the tools. |
 | `~/.zshrc` | One line, so Claude's sessions can use keys from 1Password. |
-| `~/Library/LaunchAgents` | Six background services, all named `com.mighty.*`. |
+| `~/Applications` | Claude Bridge, the small app the bridge starts from. |
+| `~/Library/LaunchAgents` | Six background services, all named `com.mighty.*`. One more if you turn on the sign-in page. |
 | Power settings | Never sleep, start after a power cut, wake for the network. |
 | Your GitHub | One private repo, `mighty-backup`: an hourly copy of the setup, so nothing is lost if your MacMini breaks. |
 

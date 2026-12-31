@@ -1,0 +1,106 @@
+#!/bin/bash
+# bridge-app: starts the bridge from a small app of its own, Claude Bridge, so macOS permissions stay when Claude updates.
+#
+#   bridge-app check     is the app here, does it work, and does it have Full Disk Access? Changes nothing
+#   bridge-app build     make the app, if it isn't there yet. Never touches the bridge
+#   bridge-app access    open the setting for Full Disk Access, for a person at the Mini
+#   bridge-app on        start the bridge from the app
+#   bridge-app off       start Claude directly again
+#
+# on and off restart the bridge, which every session runs through, so only a person runs them, in Terminal at the Mini or over
+# Screen Sharing. If the bridge isn't healthy after that, the old way comes back by itself.
+# The app is made on this Mini from bridge-app.swift. macOS ties the permission to that exact app, so it is made once and kept.
+set -uo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+BRIDGE_LABEL=com.mighty.bridge BRIDGE_NAME=mighty; [ ! -r "$HOME/system/bridge.conf" ] || . "$HOME/system/bridge.conf"      # for a bridge with another name
+L="$BRIDGE_LABEL"; P="$HOME/Library/LaunchAgents/$L.plist"; D="gui/$(id -u)"; KEEP="$HOME/.local/share/mighty/bridge"
+APP="$HOME/Applications/Claude Bridge.app"; RUN="$APP/Contents/MacOS/claude-bridge"; ID=com.mighty.claude-bridge
+buddy() { /usr/libexec/PlistBuddy "$@" 2>/dev/null; }
+from_app() { [ "$(buddy -c 'Print :ProgramArguments:0' "$1")" = "$RUN" ]; }
+pid() { launchctl list | awk -v l="$L" '$3==l{print $1}'; }
+person() { [ -t 0 ] && [ -z "${CLAUDECODE:-}" ] || { echo "This is for a person, in Terminal at the Mini or over Screen Sharing." >&2; exit 1; }; }
+
+build() {
+  if [ -x "$RUN" ] && codesign --verify --strict "$APP" 2>/dev/null; then echo "Claude Bridge is already there."; return 0; fi
+  if pgrep -f "Claude Bridge.app/Contents/MacOS/" >/dev/null; then echo "The bridge is running from the app, so it was left alone." >&2; return 1; fi
+  local t b; t="$(mktemp -d)"; b="$t/Claude Bridge.app"; mkdir -p "$b/Contents/MacOS" "$HOME/Applications"
+  sed -e "s/^let label = \"[^\"]*\"/let label = \"$L\"/" -e "s/^let name = \"[^\"]*\"/let name = \"$BRIDGE_NAME\"/" "$HERE/bridge-app.swift" > "$t/main.swift"
+  cat > "$b/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>$ID</string>
+<key>CFBundleName</key><string>Claude Bridge</string>
+<key>CFBundleExecutable</key><string>claude-bridge</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>LSMinimumSystemVersion</key><string>15.0</string>
+<key>LSUIElement</key><true/>
+</dict></plist>
+PLIST
+  # hardened, with no exceptions: nothing can be loaded into it
+  if swiftc -swift-version 5 -O "$t/main.swift" -o "$b/Contents/MacOS/claude-bridge" && codesign --force --options runtime --sign - "$b" 2>/dev/null && codesign --verify --strict "$b"; then
+    rm -rf "$APP"; mv "$b" "$APP"; rm -rf "$t"; echo "Made Claude Bridge, in ~/Applications."
+  else rm -rf "$t"; echo "Couldn't make Claude Bridge." >&2; return 1; fi
+}
+look() {      # the app checks itself, started by launchd, so macOS judges the app and not whoever ran this
+  [ -x "$RUN" ] || { echo "Claude Bridge isn't there yet."; return 1; }
+  local j=com.mighty.bridge-app-check o; o="$(mktemp)"; launchctl remove $j 2>/dev/null
+  launchctl submit -l $j -o "$o" -e "$o" -- "$RUN" --check
+  for _ in $(seq 40); do sleep 0.5; grep -q "programs it starts" "$o" && break; done; launchctl remove $j 2>/dev/null
+  awk '/programs it starts/{print; exit} {print}' "$o" | sed 's/^claude-bridge app: //' > "$o.said"; cat "$o.said"
+  local ok=1; grep -q "programs it starts" "$o.said" && ! grep -qE '(signed by Anthropic|starts from this app): NO$' "$o.said" && ok=0
+  ACCESS=off; grep -q 'Full Disk Access: on' "$o.said" && ACCESS=on; rm -f "$o" "$o.said"; return $ok
+}
+access() {
+  look >/dev/null || { echo "Claude Bridge doesn't work here yet: bridge-app check" >&2; return 1; }
+  if [ "$ACCESS" = on ]; then echo "Full Disk Access is on."; return 0; fi
+  echo "Lets Claude open everything on this MacMini, also Desktop, Documents, Mail and Messages. You can turn it off any time."
+  local a=""; printf 'Press Return to open the settings, or type s to skip: '; read -r a || { echo; return 0; }
+  if [ "$a" = s ] || [ "$a" = S ]; then return 0; fi
+  open -R "$APP"; open "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
+  printf 'Turn on Claude Bridge in the list. If it is not there, drag it in from the Finder window.\nIf macOS offers to quit it, choose Later. Then press Return: '; read -r a || true
+  look >/dev/null; if [ "$ACCESS" = on ]; then echo "It's on."; else echo "It isn't on yet. To come back to it: ~/system/bin/bridge-app access"; fi
+}
+
+reload() {   # put the plist in $1 in place and start the bridge from it
+  launchctl bootout "$D/$L" 2>/dev/null
+  for _ in $(seq 30); do launchctl print "$D/$L" >/dev/null 2>&1 || break; sleep 1; done
+  cp "$1" "$P" || return 1
+  for _ in 1 2 3 4 5 6 7 8; do launchctl bootstrap "$D" "$P" 2>/dev/null && return 0; sleep 2; done; return 1
+}
+healthy() {  # the same process still up after 40 seconds, Claude running, and no sign-in refusal
+  local size=$1 a b; sleep 10; a=$(pid); sleep 30; b=$(pid)
+  [ -n "$a" ] && [ "$a" != "-" ] && [ "$a" = "$b" ] || return 1
+  ps -axo pid=,ppid=,command= | awk -v p="$b" -v n="remote-control --name $BRIDGE_NAME" '($1==p || $2==p) && index($0,n) {f=1} END{exit !f}' || return 1
+  ! tail -c +"$((size+1))" "$ERR" 2>/dev/null | grep -qE 'must be logged in|not trusted'
+}
+size() { stat -f %z "$ERR" 2>/dev/null || echo 0; }
+switch() {
+  local a s; printf 'This ends every live Claude session on this Mini. They come back in about a minute. Go ahead? [y/N] '; read -r a; [ "$a" = y ] || [ "$a" = Y ] || { echo "Nothing was changed."; exit 1; }
+  cp "$P" "$KEEP/previous.plist" || exit 1; ERR="$(buddy -c 'Print :StandardErrorPath' "$P")"; s=$(size); echo "Restarting the bridge..."
+  if reload "$1" && healthy "$s"; then return 0; fi
+  echo "That didn't work. Putting the old way back."; s=$(size)
+  if reload "$KEEP/previous.plist" && healthy "$s"; then echo "It's back as it was."; else echo "The bridge still isn't healthy. The log is $ERR"; fi; exit 1
+}
+
+case "${1:-}" in
+  check) if from_app "$P"; then echo "The bridge starts from the app."; else echo "The bridge starts Claude directly."; fi; look ;;
+  build) build ;;
+  access) person; access; if ! from_app "$P"; then echo "To start the bridge from the app: ~/system/bin/bridge-app on"; elif [ "$ACCESS" = on ]; then echo "If you just turned it on, it counts after the next restart of the bridge: ~/system/bin/restart-bridge.sh"; fi ;;
+  on) person; mkdir -p "$KEEP"; [ -f "$P" ] || { echo "There is no bridge here yet." >&2; exit 1; }
+    if from_app "$P"; then echo "Already on."; exit 0; fi
+    build && look || { echo "Not ready, so nothing was changed." >&2; exit 1; }; access
+    N="$(mktemp)"; cp "$P" "$N"
+    buddy -c 'Delete :AssociatedBundleIdentifiers' "$N" >/dev/null
+    buddy -c 'Delete :ProgramArguments' -c 'Add :ProgramArguments array' -c "Add :ProgramArguments:0 string $RUN" -c "Add :AssociatedBundleIdentifiers string $ID" "$N" >/dev/null
+    plutil -lint -s "$N" && from_app "$N" || { echo "Couldn't write the new settings. Nothing was changed." >&2; exit 1; }
+    switch "$N"; rm -f "$N"; echo "Done. The bridge starts from Claude Bridge now. To undo it: ~/system/bin/bridge-app off" ;;
+  off) person; mkdir -p "$KEEP"; from_app "$P" || { echo "Already off."; exit 0; }
+    N="$(mktemp)"; cp "$P" "$N"; buddy -c 'Delete :AssociatedBundleIdentifiers' "$N" >/dev/null
+    buddy -c 'Delete :ProgramArguments' -c 'Add :ProgramArguments array' -c 'Add :ProgramArguments:0 string /bin/sh' -c 'Add :ProgramArguments:1 string -c' "$N" >/dev/null
+    plutil -insert ProgramArguments.2 -string "echo y | exec '$HOME/.local/bin/claude' remote-control --name $BRIDGE_NAME --spawn same-dir --capacity 16" "$N" && plutil -lint -s "$N" || { echo "Couldn't write the settings. Nothing was changed." >&2; exit 1; }
+    switch "$N"; rm -f "$N"; echo "Done. The bridge starts Claude directly." ;;
+  *) sed -n '2,12p' "$0"; exit 64 ;;
+esac

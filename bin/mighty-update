@@ -33,7 +33,7 @@ new_terms() { ! repo show "refs/mighty/v$NEW^{commit}:DISCLAIMER.md" | cmp -s - 
 person() { [ -t 0 ] && [ -z "${CLAUDECODE:-}" ]; }
 
 # ---- the way back: everything an update can change, copied before it starts
-KEEP="system/bin system/hooks system/.templates system/CLAUDE.md system/CLAUDE.mighty.md system/project-CLAUDE.md system/notify.conf system/setup-choice
+KEEP="system/bin system/hooks system/.templates system/CLAUDE.md system/CLAUDE.mighty.md system/project-CLAUDE.md system/notify.conf system/setup-choice system/signin-url
 .claude/settings.json .claude/CLAUDE.md .claude/CLAUDE.mighty.md .claude/skills/scope code/CLAUDE.md .zprofile .zshrc
 .local/bin/gh .local/bin/op .local/node/current .local/share/mighty/repo .local/share/mighty/version .local/share/mighty/signers"
 there() { [ -e "$1" ] || [ -L "$1" ]; }
@@ -51,10 +51,11 @@ back() {
     if [ -L "$was/$p" ]; then ln -sfn "$(readlink "$was/$p")" "$HOME/$p" || bad=1
     elif [ -d "$was/$p" ]; then mkdir -p "$HOME/$p"; cp -cRPp "$was/$p/." "$HOME/$p/" || bad=1
     elif [ -e "$was/$p" ]; then cmp -s "$was/$p" "$HOME/$p" || { cp -cp "$was/$p" "$HOME/$p.back" && mv -f "$HOME/$p.back" "$HOME/$p"; } || bad=1
-    elif there "$HOME/$p"; then rm -rf "${HOME:?}/$p"; fi; done
+    elif there "$HOME/$p"; then rm -rf "${HOME:?}/$p"; fi; done      # Claude Bridge.app is never replaced by an update, so there is nothing to take back
   for p in $(ours "$AGENTS"); do
     if [ ! -e "$SNAP/agents/$p" ]; then launchctl bootout "$DOMAIN/${p%.plist}" 2>/dev/null; rm -f "$AGENTS/$p"
     elif ! cmp -s "$SNAP/agents/$p" "$AGENTS/$p"; then cp -p "$SNAP/agents/$p" "$AGENTS/$p"; launchctl bootout "$DOMAIN/${p%.plist}" 2>/dev/null; launchctl bootstrap "$DOMAIN" "$AGENTS/$p" || bad=1; fi; done
+  [ ! -f "$AGENTS/com.mighty.signin.plist" ] || launchctl kickstart -k "$DOMAIN/com.mighty.signin" 2>/dev/null      # the page runs the old version again
   repo reset -q --keep "$(cat "$SNAP/commit")" || bad=1
   [ $bad = 0 ] && rm -f "$STATE/going"; return $bad; }
 

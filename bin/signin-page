@@ -1,0 +1,66 @@
+#!/bin/bash
+# signin-page: a private page where the owner renews the Claude sign-in from their phone. Works even when no session does,
+# as long as the Mini is on. Needs Tailscale on the Mini and on the phone: only the owner's own Tailscale account gets in.
+#
+#   signin-page on        turn it on, or bring it up to date
+#   signin-page off       turn it off
+#   signin-page status    is it on, and where?
+set -uo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+SIGNIN_SCRIPT=renew-login.sh SIGNIN_LABEL=com.mighty.signin SIGNIN_PORT=8104; [ ! -r "$HOME/system/bridge.conf" ] || . "$HOME/system/bridge.conf"      # for a Mini with other names
+L="$SIGNIN_LABEL"; P="$HOME/Library/LaunchAgents/$L.plist"; D="gui/$(id -u)"; LOG="$HOME/Library/Logs/mighty-signin.log"; URL_FILE="$HOME/system/signin-url"      # that file has the address, for the watchdog
+stop() { echo "$*" >&2; exit 1; }
+TS="${APPS:-/Applications}/Tailscale.app/Contents/MacOS/Tailscale"; [ -x "$TS" ] || TS="$(command -v tailscale || true)"
+net() {      # sets NAME, OWNER and PROBLEM from what Tailscale says
+  [ -n "$TS" ] || stop "Tailscale isn't on this Mini yet. The page needs it, on the Mini and on your phone."
+  eval "$("$TS" status --json 2>/dev/null | /usr/bin/python3 -c '
+import json, shlex, sys
+try: d = json.load(sys.stdin)
+except Exception: d = {}
+me = d.get("Self") or {}; name = (me.get("DNSName") or "").rstrip(".")
+who = ((d.get("User") or {}).get(str(me.get("UserID"))) or {}).get("LoginName") or ""
+bad = ""
+if d.get("BackendState") != "Running" or not name: bad = "Tailscale is not connected on this Mini. Open the app there and sign in."
+elif me.get("Tags") or not who or who == "tagged-devices": bad = "This Mini has a tag in Tailscale instead of an owner, so the page can not tell who you are."
+elif name not in (d.get("CertDomains") or []): bad = "Turn on HTTPS Certificates first, at the bottom of https://login.tailscale.com/admin/dns (MagicDNS has to be on too). Then run this again."
+for k, v in (("NAME", name), ("OWNER", who), ("PROBLEM", bad)): print(k + "=" + shlex.quote(v))')"; }
+serve() {      # with a limit: when the network does not allow it yet, Tailscale prints a link and waits
+  local o p; o="$(mktemp)"; "$TS" serve "$@" >"$o" 2>&1 </dev/null & p=$!
+  for _ in $(seq 40); do kill -0 $p 2>/dev/null || break; sleep 0.5; done
+  if kill -0 $p 2>/dev/null; then kill $p; wait $p 2>/dev/null; SAID="$(cat "$o")"; rm -f "$o"; return 1; fi
+  wait $p; local r=$?; SAID="$(cat "$o")"; rm -f "$o"; return $r; }
+taken() {      # what is at /signin on this Mini now, if anything
+  "$TS" serve status --json 2>/dev/null | /usr/bin/python3 -c '
+import json, sys
+try: d = json.load(sys.stdin)
+except Exception: d = {}
+print((((d.get("Web") or {}).get(sys.argv[1] + ":443") or {}).get("Handlers") or {}).get("/signin", {}).get("Proxy", ""))' "$NAME"; }
+
+on() {
+  net; [ -z "$PROBLEM" ] || stop "$PROBLEM"
+  [ -x "$HOME/system/bin/$SIGNIN_SCRIPT" ] || stop "$SIGNIN_SCRIPT is missing."
+  local to="http://127.0.0.1:$SIGNIN_PORT" now node url="https://$NAME/signin/"; now="$(taken)"; node="$HOME/.local/bin/node"; [ -x "$node" ] || node="$(command -v node)"
+  [ -z "$now" ] || [ "$now" = "$to" ] || stop "Something else is already at https://$NAME/signin."
+  /usr/bin/python3 - "$P" "$L" "$node" "$HERE/signin-page.mjs" "$LOG" "$OWNER" "https://$NAME" "$HOME/system/bin/$SIGNIN_SCRIPT" "$SIGNIN_PORT" <<'PY'
+import os, plistlib, sys
+p, label, node, page, log, owner, home, script, port = sys.argv[1:]
+os.makedirs(os.path.dirname(p), exist_ok=True)
+with open(p, "wb") as f: plistlib.dump({"Label": label, "ProgramArguments": [node, page], "KeepAlive": True, "RunAtLoad": True, "StandardOutPath": log, "StandardErrorPath": log,
+  "EnvironmentVariables": {"PATH": os.path.expanduser("~/.local/bin") + ":/usr/bin:/bin:/usr/sbin:/sbin", "SIGNIN_OWNER": owner, "SIGNIN_HOME": home, "SIGNIN_SCRIPT": script, "SIGNIN_PORT": port}}, f)
+PY
+  launchctl bootout "$D/$L" 2>/dev/null; for _ in 1 2 3 4 5 6; do launchctl bootstrap "$D" "$P" 2>/dev/null && break; sleep 1; done
+  if [ -z "$now" ] && ! serve --bg --https=443 --set-path=/signin "$to"; then off >/dev/null; stop "Tailscale didn't put the page up. It said: $SAID"; fi
+  local code=""; for _ in $(seq 20); do code="$(curl -s -m 20 -o /dev/null -w '%{http_code}' "$url")"; [ "$code" = 200 ] && break; sleep 3; done      # the first time, it waits for the certificate
+  [ "$code" = 200 ] || stop "The page is up, but it doesn't answer yet ($code). Try again in a minute: signin-page on. The log is $LOG"
+  echo "$url" > "$URL_FILE"; echo "On: $url"; echo "It opens on devices signed in to Tailscale as $OWNER."
+}
+off() {
+  if [ -n "$TS" ]; then net; [ "$(taken)" != "http://127.0.0.1:$SIGNIN_PORT" ] || serve --https=443 --set-path=/signin off || echo "Tailscale said: $SAID" >&2; fi
+  launchctl bootout "$D/$L" 2>/dev/null; rm -f "$P" "$URL_FILE"; echo "Off."; }
+
+case "${1:-}" in
+  on) on ;;
+  off) off ;;
+  status) if [ -f "$URL_FILE" ] && launchctl print "$D/$L" >/dev/null 2>&1; then echo "On: $(cat "$URL_FILE")"; else echo "Off."; exit 1; fi ;;
+  *) sed -n '2,8p' "$0"; exit 64 ;;
+esac
