@@ -149,7 +149,7 @@ We don't collect anything. Once a day your MacMini asks GitHub if there's a new 
 
 - **Update:** you get an alert when there's a new version, with what's new. Say "update my Mini" in any session. Claude tests everything before and after, and goes back to the old version if something broke. Nothing changes until you ask. Only Claude Code updates by itself.
 - **Your own rules:** the ones you changed stay as they are. If there are new ones, say "update my rules" and Claude adds them.
-- **Coming from version 1.0:** update once by hand, in Terminal on your MacMini: `cd ~/mighty-macmini && git pull && ./setup.sh`
+- **Coming from version 1.0:** it doesn't know "update my Mini" yet. Say "update my Mini from https://github.com/mightyconsulting/mighty-macmini" to Claude, once. Claude runs `cd ~/mighty-macmini && git pull --ff-only && ./setup.sh` for you, and your open sessions keep going.
 - **Check:** `./setup.sh check` tests everything.
 - **Remove:** `./setup.sh remove` stops everything and puts your old Claude settings back.
 
