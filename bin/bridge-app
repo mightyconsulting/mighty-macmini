@@ -106,7 +106,7 @@ case "${1:-}" in
     buddy -c 'Delete :AssociatedBundleIdentifiers' "$N" >/dev/null
     buddy -c 'Delete :ProgramArguments' -c 'Add :ProgramArguments array' -c "Add :ProgramArguments:0 string $RUN" -c "Add :AssociatedBundleIdentifiers string $ID" "$N" >/dev/null
     plutil -lint -s "$N" && from_app "$N" || { echo "Couldn't write the new settings. Nothing was changed." >&2; exit 1; }
-    switch "$N"; rm -f "$N"; echo "Done. The bridge starts from Claude Bridge now. To undo it: ~/system/bin/bridge-app off" ;;
+    switch "$N"; rm -f "$N"; echo "Done. The bridge starts from Claude Bridge now."; [ -n "${MIGHTY_GUIDED:-}" ] || echo "To undo it: ~/system/bin/bridge-app off" ;;
   off) person; mkdir -p "$KEEP"; from_app "$P" || { echo "Already off."; exit 0; }
     N="$(mktemp)"; cp "$P" "$N"; buddy -c 'Delete :AssociatedBundleIdentifiers' "$N" >/dev/null
     buddy -c 'Delete :ProgramArguments' -c 'Add :ProgramArguments array' -c 'Add :ProgramArguments:0 string /bin/sh' -c 'Add :ProgramArguments:1 string -c' "$N" >/dev/null

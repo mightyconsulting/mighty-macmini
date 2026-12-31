@@ -33,7 +33,10 @@ main() {
   runs || restart=1
   if [ -n "$restart" ]; then say "Restart the bridge"; echo "Needed for what you just did, or because it isn't running."; "$B/restart-bridge.sh" || true; fi
 
-  if [ "$(cat "$HOME/system/setup-choice" 2>/dev/null)" != basic ] && [ -x "$repo/setup.sh" ]; then "$repo/setup.sh" here || true; fi
+  if [ "$(cat "$HOME/system/setup-choice" 2>/dev/null)" != basic ] && [ -x "$repo/setup.sh" ]; then 
+    local a="" not=""; [ -f "$HOME/.op/service-account.env" ] || not="1Password"; nc -z -w 2 127.0.0.1 5900 >/dev/null 2>&1 || not+="${not:+, }Screen Sharing"; [ -d "${APPS:-/Applications}/Tailscale.app" ] || not+="${not:+, }Tailscale"
+    if [ -n "$not" ]; then printf '\nNot set up: %s. That is fine if you skipped it.\nPress Return to leave it, or type y to do it now: ' "$not"; read -r a || true
+      case "$a" in y|Y) "$repo/setup.sh" here || true ;; esac; fi; fi
   say "That's everything. You can close this window."
 }
 main "$@"; exit      # read in full before it starts, because an update replaces this file
