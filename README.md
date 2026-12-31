@@ -109,7 +109,7 @@ The full setup has guards that stop Claude from reading or repeating passwords a
 
 ## What it changes on your Mac
 
-This is the full setup. The basics only add Node, Claude Code, the power settings, the bridge with two background services that look after it, and a short note in `~/code`.
+This is the full setup. The basics only add Node, Claude Code, the power settings, the bridge, three background services (two look after the bridge, one looks for new versions), and a short note in `~/code`.
 
 | Where | What |
 |---|---|
@@ -119,17 +119,20 @@ This is the full setup. The basics only add Node, Claude Code, the power setting
 | `~/.claude` | Settings and rules for Claude, and `/scope`, which helps you plan. What you already had stays, and your old settings are kept as `settings.json.before-mighty`. |
 | `~/.claude.json` | Marks `~/code` as a trusted folder, so the bridge can work in it. |
 | `~/.mighty` | Where the keys for Slack or email alerts are in 1Password. If you use another password manager, its key. |
+| `~/.local/share/mighty` | Which version you have, and a copy of the one before it. |
 | `~/.zprofile` | Two lines, so Terminal finds the tools. |
 | `~/.zshrc` | One line, so Claude's sessions can use keys from 1Password. |
-| `~/Library/LaunchAgents` | Five background services, all named `com.mighty.*`. |
+| `~/Library/LaunchAgents` | Six background services, all named `com.mighty.*`. |
 | Power settings | Never sleep, start after a power cut, wake for the network. |
 | Your GitHub | One private repo, `mighty-backup`: an hourly copy of the setup, so nothing is lost if your MacMini breaks. |
 
-We don't collect anything.
+We don't collect anything. Once a day your MacMini asks GitHub if there's a new version.
 
 ## Update, check or remove
 
-- **Update:** `cd ~/mighty-macmini && git pull && ./setup.sh`. Only Claude Code updates by itself. Rules you changed stay as they are. If there are new ones, say "update my rules" and Claude adds them.
+- **Update:** you get an alert when there's a new version, with what's new. Say "update my Mini" in any session. Claude tests everything before and after, and goes back to the old version if something broke. Nothing changes until you ask. Only Claude Code updates by itself.
+- **Your own rules:** the ones you changed stay as they are. If there are new ones, say "update my rules" and Claude adds them.
+- **Coming from version 1.0:** update once by hand, in Terminal on your MacMini: `cd ~/mighty-macmini && git pull && ./setup.sh`
 - **Check:** `./setup.sh check` tests everything.
 - **Remove:** `./setup.sh remove` stops everything and puts your old Claude settings back.
 

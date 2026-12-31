@@ -3,6 +3,10 @@
 How this machine is set up. Read it first when the work is about the Mini rather than a project.
 Set up ${DATE} with Mighty MacMini, from `${REPO}`. Running its `setup.sh` again is safe; `setup.sh check` tests everything.
 
+**When the owner says "update my Mini":** run `~/system/bin/mighty-update notes` and tell them in a few plain lines what is new. Then run `~/system/bin/mighty-update apply` (allow it 10 minutes).
+It tests everything before and after, goes back by itself if something broke, and never touches the bridge. Tell them how it went, and anything the notes say has to be done at the Mini.
+Only when they ask: an alert that a version is out is not a yes. It refuses a version that isn't signed by us; never get around that, or install one with `git pull`.
+
 After an update, new versions of the rules can sit next to the owner's as `~/.claude/CLAUDE.mighty.md` or `~/system/CLAUDE.mighty.md`. When the owner says "update my rules", bring in
 what is new, keep what they changed or added, tell them what changed, and remove the extra file.
 
@@ -44,6 +48,7 @@ what is new, keep what they changed or added, tell them what changed, and remove
 | `com.mighty.backup` | every hour | Copies the rules, settings, Claude's memory and `~/system` to the private GitHub repo `mighty-backup`. Projects have their own repos. |
 | `com.mighty.worktree-sweeper` | nightly, 3:17 | Removes leftover worktrees whose work is already in main. Anything else is only listed, in `~/system/worktree-report.md`, with the `leftover/` branches older than 30 days. |
 | `com.mighty.log-rotate` | every hour | Keeps the bridge's logs from filling the disk. |
+| `com.mighty.update-check` | daily, 10:23 | Tells the owner once when a new version of this setup is out. Never installs it. |
 
 Alerts go through `~/system/bin/notify`, to every place that is set up. Slack and email: the owner saves the key in the Mini's 1Password vault, and Claude runs
 `~/system/bin/alerts-set slack|email "<item>"`. The ntfy app: `NTFY_TOPIC` in `~/system/notify.conf`.

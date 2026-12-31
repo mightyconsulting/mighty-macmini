@@ -7,6 +7,7 @@
 #   ./setup.sh here      what has to be done at the Mini: 1Password, Screen Sharing, Tailscale. Part of the full setup; skips what is done
 #   ./setup.sh check     test that it all works
 #   ./setup.sh files     only the scripts, guards, rules and settings
+#   ./setup.sh update    what ~/system/bin/mighty-update runs after it has fetched a new version. Use that one: it can go back
 #   ./setup.sh remove    stop the bridge and the background jobs, and put your old Claude settings back
 #
 # Everything goes in your home folder: tools in ~/.local, the Mini's own things in ~/system, your projects in ~/code.
@@ -14,7 +15,7 @@
 set -euo pipefail
 NODE_VERSION=24.22.1 GH_VERSION=2.108.0 OP_VERSION=2.44.0
 HERE="$(cd "$(dirname "$0")" && pwd)"; BIN="$HOME/.local/bin"; AGENTS="$HOME/Library/LaunchAgents"; DOMAIN="gui/$(id -u)"; BRIDGE=com.mighty.bridge
-BASIC_JOBS="com.mighty.watchdog com.mighty.log-rotate"; JOBS="$BASIC_JOBS com.mighty.backup com.mighty.worktree-sweeper"; CHOICE="$HOME/system/setup-choice"
+BASIC_JOBS="com.mighty.watchdog com.mighty.log-rotate com.mighty.update-check"; JOBS="$BASIC_JOBS com.mighty.backup com.mighty.worktree-sweeper"; CHOICE="$HOME/system/setup-choice"
 export PATH="$BIN:$PATH"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
@@ -95,17 +96,24 @@ files() {
   mkdir -p "$HOME/system/bin" "$HOME/code" "$HOME/Library/Logs"
   if basic; then
     say "The bridge's own scripts"
-    for b in watchdog.sh log-rotate.sh renew-login.sh restart-bridge.sh notify alerts-set on-screen; do install -m 755 "$HERE/bin/$b" "$HOME/system/bin/"; done
-    notify_conf; /usr/bin/python3 "$HERE/templates/config.py" basic; return
+    for b in watchdog.sh log-rotate.sh renew-login.sh restart-bridge.sh notify alerts-set on-screen mighty-update; do install -m 755 "$HERE/bin/$b" "$HOME/system/bin/"; done
+    notify_conf; /usr/bin/python3 "$HERE/templates/config.py" basic; about; return
   fi
   say "Rules, guards and settings"
   mkdir -p "$HOME/system/hooks"
   install -m 755 "$HERE"/bin/* "$HOME/system/bin/"; install -m 755 "$HERE"/hooks/* "$HOME/system/hooks/"
-  for k in "$HERE"/skills/*/; do k="$(basename "$k")"; [ -e "$HOME/.claude/skills/$k" ] || { mkdir -p "$HOME/.claude/skills"; cp -R "$HERE/skills/$k" "$HOME/.claude/skills/"; }; done
+  local k to last; for k in "$HERE"/skills/*/; do k="$(basename "$k")"; to="$HOME/.claude/skills/$k"; last="$HOME/system/.templates/skills/$k"      # one the owner changed stays
+    if [ -e "$to" ] && ! diff -rq "$to" "$last" >/dev/null 2>&1 && ! diff -rq "$to" "$HERE/skills/$k" >/dev/null; then continue; fi
+    rm -rf "$to" "$last"; mkdir -p "$(dirname "$to")" "$(dirname "$last")"; cp -R "$HERE/skills/$k" "$to"; cp -R "$HERE/skills/$k" "$last"; done
   local rc; for rc in "$HOME/.zprofile" "$HOME/.zshrc"; do      # Claude Code copies shell functions into its sessions only if ~/.zshrc exists
     grep -qs 'op-shell.zsh' "$rc" || printf '\n[ -f "$HOME/system/bin/op-shell.zsh" ] && source "$HOME/system/bin/op-shell.zsh"\n' >> "$rc"; done
   notify_conf
   /usr/bin/python3 "$HERE/templates/config.py"
+  about
+}
+about() {      # for mighty-update: which version is here, where it came from, and the key new ones have to be signed with
+  local s="$HOME/.local/share/mighty"; mkdir -p "$s"
+  echo "$HERE" > "$s/repo"; cp "$HERE/templates/signers" "$s/signers"; cp "$HERE/VERSION" "$s/version"
 }
 notify_conf() { [ -f "$HOME/system/notify.conf" ] || printf '# Alerts to the ntfy app on your phone. For Slack or email run ~/system/bin/alerts-set. With none, they show on the Mini.\n#NTFY_TOPIC=\n' > "$HOME/system/notify.conf"; }
 
@@ -148,7 +156,10 @@ jobs() {
   plist com.mighty.log-rotate '<key>StartInterval</key><integer>3600</integer>' mighty-log-rotate.job /bin/bash "$HOME/system/bin/log-rotate.sh"
   plist com.mighty.backup '<key>StartInterval</key><integer>3600</integer><key>RunAtLoad</key><true/>' mighty-backup.job /bin/bash "$HOME/system/bin/backup.sh"
   plist com.mighty.worktree-sweeper '<key>StartCalendarInterval</key><dict><key>Hour</key><integer>3</integer><key>Minute</key><integer>17</integer></dict>' mighty-worktree-sweeper.job /bin/bash "$HOME/system/bin/worktree-sweeper.sh"
-  for j in $list; do install -m 644 "$TMP/$j.plist" "$AGENTS/"; launchctl bootout "$DOMAIN/$j" 2>/dev/null || true; launchctl bootstrap "$DOMAIN" "$AGENTS/$j.plist"; echo "on: $j"; done
+  plist com.mighty.update-check '<key>StartCalendarInterval</key><dict><key>Hour</key><integer>10</integer><key>Minute</key><integer>23</integer></dict>' mighty-update-check.job /bin/bash "$HOME/system/bin/mighty-update" check
+  for j in $list; do
+    if cmp -s "$TMP/$j.plist" "$AGENTS/$j.plist" && launchctl print "$DOMAIN/$j" >/dev/null 2>&1; then echo "on: $j"; continue; fi
+    install -m 644 "$TMP/$j.plist" "$AGENTS/"; launchctl bootout "$DOMAIN/$j" 2>/dev/null || true; launchctl bootstrap "$DOMAIN" "$AGENTS/$j.plist"; echo "on: $j"; done
 }
 
 here() {      # everything that needs a person at the Mini, in one go, so the rest can be done from a phone
@@ -215,7 +226,8 @@ case "${1:-all}" in
   all|basic|full) before; agree; if [ "${1:-all}" = all ]; then choose; else choose "$1"; fi; tools; power; signin; files; bridge; jobs; basic || here; sleep 5; check
     printf '\n\033[1mClaude lives on your MacMini now.\033[0m Open the Claude app on your phone, go to Code, pick your MacMini under Devices (it is called %s) and say:\n\n    Finish my setup\n\n' "$(hostname -s)" ;;
   files) agree; choose; files ;;
+  update) agree; choose; tools; files; bridge; jobs ;;
   here) if basic; then stop "this is part of the full setup: ./setup.sh full"; fi; here ;;
   check|remove) "$1" ;;
-  *) sed -n '2,12p' "$0"; exit 2 ;;
+  *) sed -n '2,13p' "$0"; exit 2 ;;
 esac

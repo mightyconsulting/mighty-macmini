@@ -42,11 +42,14 @@ def trust():  # the bridge only serves a folder you have said you trust
 
 
 # Just the basics: nothing but that, and a note in ~/code so a session knows where it lives. The full setup takes the note away.
-note = f"{H}/code/CLAUDE.md"
+note, last = f"{H}/code/CLAUDE.md", f"{H}/system/.templates/basic-CLAUDE.md.raw"
+raw = open(f"{HERE}/basic-CLAUDE.md").read()
+ours = [raw, open(last).read() if os.path.exists(last) else re.sub(r'- \*\*"Update my Mini.*\n', "", raw)]  # 1.0 had no copy of it, and not that line
+unchanged = os.path.exists(note) and open(note).read() in [fill_text(t) for t in ours]
 if sys.argv[1:] == ["basic"]:
-    if not os.path.exists(note): put(note, fill("basic-CLAUDE.md"))
-    trust(); sys.exit()
-if os.path.exists(note) and open(note).read() == fill("basic-CLAUDE.md"): os.remove(note)
+    if not os.path.exists(note) or (unchanged and open(note).read() != fill_text(raw)): put(note, fill_text(raw))
+    put(last, raw); trust(); sys.exit()
+if unchanged: os.remove(note)
 if not os.path.exists(f"{H}/system/project-CLAUDE.md"): put(f"{H}/system/project-CLAUDE.md", fill("project-CLAUDE.md"))
 
 p = f"{H}/.claude/settings.json"

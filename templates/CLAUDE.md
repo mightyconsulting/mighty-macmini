@@ -18,6 +18,7 @@ Mini itself: find a way to do things from here before asking them to go to it.
 - **Any session can use any project.** If the answer is in another folder, go and look before asking.
 - **`~/system` is the machine itself.** Read `~/system/CLAUDE.md` first when the work is about the Mini, Claude Code, the
   bridge, sign-ins or credentials. The machine's state is measured with a command, never remembered.
+- **"Update my Mini"** means this setup: `~/system/CLAUDE.md` says how.
 - No Homebrew. Tools live in `~/.local` and need no password; install new ones the same way.
 
 ## Which place is right

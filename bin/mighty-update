@@ -1,0 +1,110 @@
+#!/bin/bash
+# mighty-update: brings this Mini's setup up to date, when its owner asks for it.
+#
+#   mighty-update check     is there a new version? Tells the owner once per version. Runs every day by itself, and only looks
+#   mighty-update notes     what is new, in words for the owner
+#   mighty-update apply     update. Tests everything before and after, and goes back to the old version if something broke
+#   mighty-update status    which version is here, and which one is out
+#
+# It only takes versions signed with the key this Mini already has (~/.local/share/mighty/signers), so someone who gets into the
+# GitHub account can't send one. It never touches the bridge, and rules the owner changed stay as they are.
+set -uo pipefail
+STATE="$HOME/.local/share/mighty"; SNAP="$STATE/before"; AGENTS="$HOME/Library/LaunchAgents"; DOMAIN="gui/$(id -u)"; LOG="$HOME/Library/Logs/mighty-update.log"
+export PATH="$HOME/.local/bin:$PATH"
+stop() { echo "$*" >&2; exit 1; }
+log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> "$LOG"; }
+repo() { git -C "$REPO" "$@"; }
+
+newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$1" ]; }      # is $1 newer than $2?
+signed() {      # signed by us, and really the version it says it is (an old version can't be passed off as a new one)
+  repo -c gpg.format=ssh -c gpg.ssh.program=/usr/bin/ssh-keygen -c gpg.ssh.allowedSignersFile="$STATE/signers" verify-tag "refs/mighty/$1" >/dev/null 2>&1 || return 1
+  [ "$(repo cat-file tag "refs/mighty/$1" | sed -n '/^$/q; s/^tag //p')" = "$1" ] && [ "v$(repo show "refs/mighty/$1^{commit}:VERSION" 2>/dev/null)" = "$1" ]; }
+look() {      # sets NEW to the newest version we signed, or to nothing
+  NEW=""; UNSIGNED=""; local v
+  GIT_TERMINAL_PROMPT=0 repo fetch -q --no-tags --prune origin '+refs/tags/v*:refs/mighty/v*' 2>>"$LOG" || return 1
+  for v in $(repo for-each-ref --format='%(refname:lstrip=2)' refs/mighty | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V); do
+    newer "${v#v}" "$HAVE" || continue
+    if signed "$v"; then NEW="${v#v}"; else UNSIGNED="${v#v}"; fi
+  done; date +%s > "$STATE/looked"; }
+notes() { local v show=""; repo show "refs/mighty/v$NEW^{commit}:CHANGES.md" | while IFS= read -r l; do      # every version since the one that is here
+    case "$l" in "## "*) v="${l#\#\# }"; v="${v%% *}"; if newer "$v" "$HAVE"; then show=1; else show=""; fi ;; esac
+    [ -z "$show" ] || printf '%s\n' "$l"; done; }
+new_terms() { ! repo show "refs/mighty/v$NEW^{commit}:DISCLAIMER.md" | cmp -s - "$HOME/system/disclaimer-accepted.md"; }
+person() { [ -t 0 ] && [ -z "${CLAUDECODE:-}" ]; }
+
+# ---- the way back: everything an update can change, copied before it starts
+KEEP="system/bin system/hooks system/.templates system/CLAUDE.md system/CLAUDE.mighty.md system/project-CLAUDE.md system/notify.conf system/setup-choice
+.claude/settings.json .claude/CLAUDE.md .claude/CLAUDE.mighty.md .claude/skills/scope code/CLAUDE.md .zprofile .zshrc
+.local/bin/gh .local/bin/op .local/node/current .local/share/mighty/repo .local/share/mighty/version .local/share/mighty/signers"
+there() { [ -e "$1" ] || [ -L "$1" ]; }
+ours() { ls "$1" 2>/dev/null | grep -E '^com\.mighty\..*\.plist$' | grep -v '^com\.mighty\.bridge\.plist$'; }      # never the bridge
+keep() {
+  rm -rf "$SNAP"; mkdir -p "$SNAP/files" "$SNAP/agents" || return 1; local p
+  for p in $KEEP; do there "$HOME/$p" || continue; mkdir -p "$SNAP/files/$(dirname "$p")"; cp -cRPp "$HOME/$p" "$SNAP/files/$p" || return 1; done
+  for p in $(ours "$AGENTS"); do cp -p "$AGENTS/$p" "$SNAP/agents/" || return 1; done
+  repo rev-parse HEAD > "$SNAP/commit" && touch "$STATE/going"; }
+back() {
+  local p f was="$SNAP/files" bad=0
+  for f in $(ls "$REPO/bin" "$REPO/hooks" 2>/dev/null | grep -v ':$'); do for p in bin hooks; do      # what the new version brought along
+    [ -e "$REPO/$p/$f" ] && [ -d "$was/system/$p" ] && [ ! -e "$was/system/$p/$f" ] && rm -f "$HOME/system/$p/$f"; done; done
+  for p in $KEEP; do
+    if [ -L "$was/$p" ]; then ln -sfn "$(readlink "$was/$p")" "$HOME/$p" || bad=1
+    elif [ -d "$was/$p" ]; then mkdir -p "$HOME/$p"; cp -cRPp "$was/$p/." "$HOME/$p/" || bad=1
+    elif [ -e "$was/$p" ]; then cmp -s "$was/$p" "$HOME/$p" || { cp -cp "$was/$p" "$HOME/$p.back" && mv -f "$HOME/$p.back" "$HOME/$p"; } || bad=1
+    elif there "$HOME/$p"; then rm -rf "${HOME:?}/$p"; fi; done
+  for p in $(ours "$AGENTS"); do
+    if [ ! -e "$SNAP/agents/$p" ]; then launchctl bootout "$DOMAIN/${p%.plist}" 2>/dev/null; rm -f "$AGENTS/$p"
+    elif ! cmp -s "$SNAP/agents/$p" "$AGENTS/$p"; then cp -p "$SNAP/agents/$p" "$AGENTS/$p"; launchctl bootout "$DOMAIN/${p%.plist}" 2>/dev/null; launchctl bootstrap "$DOMAIN" "$AGENTS/$p" || bad=1; fi; done
+  repo reset -q --keep "$(cat "$SNAP/commit")" || bad=1
+  [ $bad = 0 ] && rm -f "$STATE/going"; return $bad; }
+
+problems() { local out; out="$("$REPO/setup.sh" check </dev/null 2>&1)"; printf '%s\n' "$out" >> "$LOG"      # what doesn't work right now, one line each
+  printf '%s\n' "$out" | grep -q '^  yes ' || echo "  NO   the test itself"; printf '%s\n' "$out" | grep '^  NO ' || true; }
+
+apply() {
+  look || stop "Can't reach GitHub right now. Nothing was changed."
+  [ -n "$NEW" ] || { [ -z "$UNSIGNED" ] || stop "Version $UNSIGNED is on GitHub, but it isn't signed with our key, so it was not installed."; echo "Already up to date: version $HAVE."; return 0; }
+  [ "$(repo symbolic-ref --short -q HEAD)" = main ] && [ -z "$(repo status --porcelain --untracked-files=no)" ] && repo merge-base --is-ancestor HEAD "refs/mighty/v$NEW^{commit}" ||
+    stop "The setup's own folder ($REPO) has changes that aren't ours, so it was left alone. Save them somewhere else first. Nothing was changed."
+  if new_terms && ! person; then stop "Version $NEW comes with a new disclaimer, and only the owner can accept it. In Terminal at the Mini or over Screen Sharing: ~/system/bin/mighty-update apply. Nothing was changed."; fi
+  echo "Updating from $HAVE to $NEW. First a test of how it is now."; log "update $HAVE to $NEW"
+  local before after line broke="" out; before="$(problems)"
+  keep || { rm -f "$STATE/going"; stop "Couldn't make a copy to go back to. Nothing was changed."; }
+  out="$STATE/out"
+  if repo merge -q --ff-only "refs/mighty/v$NEW^{commit}" >>"$LOG" 2>&1 && { if person; then "$REPO/setup.sh" update; else "$REPO/setup.sh" update </dev/null >"$out" 2>&1; fi; }; then
+    [ ! -f "$out" ] || cat "$out" >> "$LOG"
+    after="$(problems)"      # only what worked before and doesn't now counts against the update
+    while IFS= read -r line; do [ -z "$line" ] || printf '%s\n' "$before" | grep -qxF -- "$line" || broke+="$line"$'\n'; done <<<"$after"
+  else broke="  NO   the update ran to the end"$'\n'; [ ! -f "$out" ] || { cat "$out" >> "$LOG"; broke+="$(tail -3 "$out")"$'\n'; }; fi
+  if [ -n "$broke" ]; then
+    log "going back: $broke"; rm -f "$out"
+    back || stop "The update didn't work, and going back didn't fully work either. The old files are in $SNAP and the log is $LOG. What went wrong:"$'\n'"$broke"
+    stop "Version $NEW didn't work here, so your Mini is back on $HAVE. What went wrong:"$'\n'"$broke""The log: $LOG"; fi
+  rm -f "$STATE/going"; log "now on $NEW"; echo "Done. This Mini is on version $NEW."
+  [ ! -f "$out" ] || grep -E 'older settings|new version next to it' "$out"; rm -f "$out"
+  [ -z "$after" ] || printf 'These did not work before the update either:\n%s\n' "$after"
+  echo; notes; }
+
+main() {
+  REPO="$(cat "$STATE/repo" 2>/dev/null)"; HAVE="$(cat "$STATE/version" 2>/dev/null)"
+  [ -n "$HAVE" ] && [ -d "$REPO/.git" ] || stop "Can't find the setup's folder (${REPO:-unknown}). Get it again: git clone https://github.com/mightyconsulting/mighty-macmini ~/mighty-macmini && ~/mighty-macmini/setup.sh"
+  mkdir -p "$(dirname "$LOG")"
+  case "${1:-}" in check|apply|notes|status) ;; *) sed -n '2,8p' "$0"; exit 64 ;; esac
+  local lock="$STATE/lock" text; if ! mkdir "$lock" 2>/dev/null; then
+    ! kill -0 "$(cat "$lock/pid" 2>/dev/null || echo 0)" 2>/dev/null || stop "Another update is already running."; fi
+  echo $$ > "$lock/pid"; trap 'rm -rf "$STATE/lock"' EXIT
+  if [ -e "$STATE/going" ]; then      # the last one was cut off halfway, by a power cut for example
+    log "the last update was cut off, going back"; back && HAVE="$(cat "$STATE/version")" || stop "The last update was cut off, and going back didn't work. The old files are in $SNAP."
+    echo "The last update was cut off halfway, so this Mini went back to version $HAVE."; fi
+  case "$1" in
+    apply) apply ;;
+    notes) look || stop "Can't reach GitHub right now."; if [ -n "$NEW" ]; then notes; else echo "Already up to date: version $HAVE."; fi ;;
+    status) look || true; echo "here: $HAVE"; echo "out:  ${NEW:-nothing newer}"; [ -z "$UNSIGNED" ] || echo "not signed by us, ignored: $UNSIGNED" ;;
+    check) look || { log "can't reach GitHub"; exit 0; }
+      if [ -z "$NEW" ]; then [ -z "$UNSIGNED" ] || log "ignored $UNSIGNED: not signed by us"; exit 0; fi
+      [ "$(cat "$STATE/told" 2>/dev/null)" != "$NEW" ] || exit 0
+      text="Version $NEW of your Mighty MacMini setup is out. $(notes | sed -n 's/^- \*\*\([^*]*\)\*\*.*/\1/p' | tr '\n' ' ')"
+      if new_terms; then text+="It has a new disclaimer, so you'll need to be at your MacMini or use Screen Sharing. Ask Claude about it."; else text+="To get it, say \"update my Mini\" to Claude."; fi
+      "$HOME/system/bin/notify" "$text" && echo "$NEW" > "$STATE/told" ;;
+  esac; }
+main "$@"; exit      # read in full before it starts, because an update replaces this file

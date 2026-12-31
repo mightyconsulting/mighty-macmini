@@ -50,6 +50,7 @@
       "Routine local work: git (branch, add, commit, merge, rebase, worktrees, deleting merged branches), gh (pull requests), npm install and run, node and npx scripts, and creating, editing and reading files within ~/code and ~/system.",
       "Creating a PRIVATE GitHub repo under the owner's account for a project in ~/code, and pushing that project to it.",
       "Managing local launchd services, except the bridge (see hard_deny).",
+      "Running `~/system/bin/mighty-update apply` WHEN the owner asked in this conversation to update the Mini. It replaces the setup's own scripts, guards, rules and settings with a version signed by its makers.",
       "Read-only calls to any service the owner has connected: queries, reports, lookups, exports.",
       "Publishing, pushing to a deployed branch, or changing a live system WHEN the owner asked for that specific action in this conversation."
     ],

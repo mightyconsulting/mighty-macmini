@@ -43,7 +43,7 @@ ok "old settings are kept" "$(grep -c '"mine"' "$HOME/.claude/settings.json.befo
 ok "own CLAUDE.md is untouched, ours is next to it" "$(cat "$HOME/.claude/CLAUDE.md")$(grep -c 'NOT FILLED IN YET' "$HOME/.claude/CLAUDE.mighty.md")" "my own rules1"
 ok "nothing left to fill by the script" "$(grep -rlE '\$\{(HOME|DATE|REPO)\}' --include='*.md' --include='*.json' "$HOME/.claude" "$HOME/system" | wc -l | tr -d ' ')" 0
 ok "the folder is trusted" "$(/usr/bin/python3 -c "import json,os;h=os.path.expanduser('~');print(json.load(open(h+'/.claude.json'))['projects'][h+'/code']['hasTrustDialogAccepted'])")" True
-ok "five services" "$(ls "$HOME/Library/LaunchAgents" | wc -l | tr -d ' ')" 5
+ok "six services" "$(ls "$HOME/Library/LaunchAgents" | wc -l | tr -d ' ')" 6
 ok "the backup arrived" "$(git -C "$T/remote.git" ls-tree -r --name-only main 2>/dev/null | grep -c -E '^(claude/settings.json|system/CLAUDE.md|system/hooks/secret-guard.sh|system/bin/notify)$')" 4
 ok "the 1Password helper loads in both kinds of shell" "$(grep -c op-shell.zsh "$HOME/.zprofile" "$HOME/.zshrc" | sed 's/.*://' | tr '\n' ' ')" "1 1 "
 ok "Claude Code keeps every function it needs (it drops names with one underscore)" "$(grep -cE '^_[^_].*\(\)' "$HOME/system/bin/op-shell.zsh")" 0
@@ -56,12 +56,13 @@ ok "and leaves the bridge alone" "$(grep -E 'bootstrap|bootout|kickstart' "$T/st
   export HOME="$T/basic"; mkdir -p "$HOME/.local/bin" "$HOME/Library/LaunchAgents" "$HOME/.claude"; cp -R "$T/home/.local/node" "$HOME/.local/"; cp "$T/fake/claude" "$HOME/.local/bin/"; echo '{"model":"mine"}' > "$HOME/.claude/settings.json"
   rm -f "$T/state"/com.mighty.*; bad=0; out="$(printf 'I agree\n2\n' | bash "$HERE/setup.sh" 2>&1)"; ok "basics: runs to the end" "$?" 0; [ $bad = 0 ] || echo "$out" | tail -20
   ok "basics: every check passes" "$(echo "$out" | grep -c '  NO ')" 0
-  ok "basics: the bridge and what watches it, nothing else" "$(ls "$HOME/Library/LaunchAgents" | tr '\n' ' ')" "com.mighty.bridge.plist com.mighty.log-rotate.plist com.mighty.watchdog.plist "
+  ok "basics: the bridge and what watches it, nothing else" "$(ls "$HOME/Library/LaunchAgents" | tr '\n' ' ')" "com.mighty.bridge.plist com.mighty.log-rotate.plist com.mighty.update-check.plist com.mighty.watchdog.plist "
   ok "basics: no rules, guards, settings, backup, gh or op" "$(cat "$HOME/.claude/settings.json")$(ls -d "$HOME/.claude/CLAUDE.md" "$HOME/system/hooks" "$HOME/.mighty-backup" "$HOME/.local/bin/gh" "$HOME/.local/bin/op" 2>/dev/null | wc -l | tr -d ' ')" '{"model":"mine"}0'
   bash "$HERE/setup.sh" </dev/null >/dev/null 2>&1; ok "basics: a second run stays basic" "$? $(cat "$HOME/system/setup-choice") $(ls -d "$HOME/system/hooks" 2>/dev/null)" "0 basic "
+  sed -i '' '/Update my Mini/d' "$HOME/code/CLAUDE.md"; rm -r "$HOME/system/.templates"; bash "$HERE/setup.sh" files </dev/null >/dev/null 2>&1; ok "basics: the note from 1.0 gets the new line" "$(grep -c 'Update my Mini' "$HOME/code/CLAUDE.md")" 1
   ok "basics: the note is there" "$(grep -c 'Finish my setup' "$HOME/code/CLAUDE.md")" 1
   cp "$T/fake/op" "$HOME/.local/bin/op" 2>/dev/null; cp "$T/fake/gh" "$HOME/.local/bin/gh"; rm -rf "$T/remote2"; mv "$T/remote.git" "$T/keep.git"
-  bash "$HERE/setup.sh" full </dev/null >/dev/null 2>&1; ok "basics: the full setup goes on top, and the note goes" "$? $(ls "$HOME/Library/LaunchAgents" | wc -l | tr -d ' ') $(ls "$HOME/system/hooks" | wc -l | tr -d ' ') $(ls "$HOME/code")" "0 5 5 "
+  bash "$HERE/setup.sh" full </dev/null >/dev/null 2>&1; ok "basics: the full setup goes on top, and the note goes" "$? $(ls "$HOME/Library/LaunchAgents" | wc -l | tr -d ' ') $(ls "$HOME/system/hooks" | wc -l | tr -d ' ') $(ls "$HOME/code")" "0 6 5 "
   bash "$HERE/setup.sh" basic </dev/null >/dev/null 2>&1; ok "basics: never thins out a full setup by itself" "$?" 1
   rm -rf "$T/remote.git"; mv "$T/keep.git" "$T/remote.git"; exit $bad
 ); bad=$((bad+$?)); touch "$T/state/com.mighty.bridge"
@@ -70,6 +71,45 @@ upd() { sed "s#os.path.dirname(HERE).replace(H, \"~\")#'$HERE'#" "$U/templates/c
 upd >/dev/null; ok "an update replaces rules nobody changed" "$(grep -c 'A NEW RULE' "$HOME/system/CLAUDE.md")$(ls "$HOME/system" | grep -c mighty.md)" 10
 ok "and puts new ones next to changed ones" "$(cat "$HOME/.claude/CLAUDE.md")$(grep -c 'A NEW RULE' "$HOME/.claude/CLAUDE.mighty.md")" "my own rules1"
 rm "$HOME/.claude/CLAUDE.mighty.md"; upd >/dev/null; ok "once" "$(ls "$HOME/.claude" | grep -c mighty.md)" 0
+
+echo "Updates"
+(
+  bad=0; O="$T/origin"; M="$HOME/mighty"; ST="$HOME/.local/share/mighty"; U="$HOME/system/bin/mighty-update"; unset CLAUDECODE
+  fake osascript 'echo "${@: -1}" >> '"$T/state/alerts"; touch "$T/state/alerts"
+  export GIT_AUTHOR_NAME=x GIT_AUTHOR_EMAIL=x@x GIT_COMMITTER_NAME=x GIT_COMMITTER_EMAIL=x@x
+  for k in ours theirs; do ssh-keygen -q -t ed25519 -N '' -f "$T/$k"; done
+  mkdir "$O"; (cd "$HERE" && tar -cf - --exclude .git .) | tar -xf - -C "$O"; git init -q -b main "$O"; echo "x namespaces=\"git\" $(cat "$T/ours.pub")" > "$O/templates/signers"
+  sign() { git -C "$O" -c gpg.format=ssh -c user.signingKey="$T/$1" tag -s -m "$2" "$2" 2>/dev/null; }
+  version() { echo "$1" > "$O/VERSION"; printf '# What is new\n\n## %s (today)\n\n- **Better %s.** More words.\n\n## 5.0.0 (before)\n\n- **Old news.** x\n' "$1" "$1" > "$O/CHANGES.md"; git -C "$O" add -A; git -C "$O" commit -qm "$1"; }
+  undo() { git -C "$O" tag -d "v$1" >/dev/null; git -C "$O" reset -q --hard v9.0.0; }
+  state() { { cat "$HOME/.claude/settings.json" "$HOME/system/CLAUDE.md" "$ST/version" "$HOME/Library/LaunchAgents"/*; ls "$HOME/system/bin" "$HOME/Library/LaunchAgents"; cat "$HOME/system/bin"/*; git -C "$M" rev-parse HEAD; git -C "$M" status --porcelain; } | shasum; }
+  rm "$HOME/system/CLAUDE.md" "$HOME/system/.templates/system-CLAUDE.md.raw"      # written for the other folder
+  version 5.0.0; sign ours v5.0.0; git clone -q "$O" "$M"; bash "$M/setup.sh" </dev/null >/dev/null 2>&1; ok "a Mini on version 5" "$? $(cat "$ST/version")" "0 5.0.0"
+  "$U" check; ok "nothing new, nothing said" "$? $(wc -l < "$T/state/alerts" | tr -d ' ')" "0 0"
+  touch "$O/bin/newtool"; echo "A NEWER RULE" >> "$O/templates/system-CLAUDE.md"; sed -i '' 's/<integer>10</<integer>11</' "$O/setup.sh"; version 9.0.0; sign ours v9.0.0; : > "$T/state/log"
+  "$U" check; "$U" check; ok "a new version: told once, with what is new" "$(cat "$T/state/alerts")" 'Version 9.0.0 of your Mighty MacMini setup is out. Better 9.0.0. To get it, say "update my Mini" to Claude.'
+  ok "and nothing is installed by itself" "$(cat "$ST/version") $(ls "$HOME/system/bin" | grep -c newtool)" "5.0.0 0"
+  echo mine >> "$M/README.md"; "$U" apply >/dev/null 2>&1; ok "leaves a folder with someone's own changes alone" "$? $(cat "$ST/version") $(tail -1 "$M/README.md")" "1 5.0.0 mine"; git -C "$M" checkout -q README.md
+  out="$("$U" apply </dev/null 2>&1)"; ok "updates" "$? $(cat "$ST/version") $(ls "$HOME/system/bin" | grep -c newtool) $(grep -c 'A NEWER RULE' "$HOME/system/CLAUDE.md") $(grep -c '<integer>11<' "$HOME/Library/LaunchAgents/com.mighty.update-check.plist")" "0 9.0.0 1 1 1"; [ $bad = 0 ] || { echo "$out"; tail -20 "$HOME/Library/Logs/mighty-update.log"; }
+  ok "says what is new, not what was new before" "$(echo "$out" | grep -c 'Better 9') $(echo "$out" | grep -c 'Old news')" "1 0"
+  ok "leaves the bridge alone" "$(grep -E 'bootstrap|bootout|kickstart' "$T/state/log" | grep -c mighty.bridge)" 0
+  was="$(state)"
+  version 9.1.0; git -C "$O" tag -a -m x v9.1.0; "$U" apply >/dev/null 2>&1; ok "refuses one that isn't signed" "$? $(state)" "1 $was"; undo 9.1.0
+  version 9.1.0; sign theirs v9.1.0; "$U" apply >/dev/null 2>&1; ok "refuses one signed by someone else" "$? $(state)" "1 $was"; undo 9.1.0
+  git -C "$O" update-ref refs/tags/v9.1.0 "$(git -C "$O" rev-parse v5.0.0)"; "$U" apply >/dev/null 2>&1; ok "refuses an old one with a new name" "$? $(state)" "1 $was"; undo 9.1.0
+  git -C "$O" checkout -q v5.0.0 2>/dev/null; "$U" apply >/dev/null 2>&1; ok "never goes to an older one" "$? $(state)" "0 $was"; git -C "$O" checkout -q main
+  echo more >> "$O/DISCLAIMER.md"; version 9.2.0; sign ours v9.2.0; out="$("$U" apply </dev/null 2>&1)"; ok "a new disclaimer waits for a person" "$? $(state) $(echo "$out" | grep -c 'only the owner')" "1 $was 1"; undo 9.2.0
+  touch "$O/bin/broken"; sed -i '' 's/^jobs() {/jobs() { false/' "$O/setup.sh"; version 9.3.0; sign ours v9.3.0; out="$("$U" apply </dev/null 2>&1)"; ok "goes back when it stops halfway" "$? $(state) $(echo "$out" | grep -c 'back on 9.0.0')" "1 $was 1"; undo 9.3.0
+  echo 'exit 1' > "$O/bin/watchdog.sh"; sed -i '' 's/<integer>11</<integer>12</' "$O/setup.sh"; echo "BAD RULE" >> "$O/templates/system-CLAUDE.md"; version 9.4.0; sign ours v9.4.0
+  out="$("$U" apply </dev/null 2>&1)"; ok "goes back when something no longer works" "$? $(state) $(echo "$out" | grep -c 'watchdog sees no problem')" "1 $was 1"
+  sed -i '' 's/^  \[ ! -f "$out" \] || cat.*/kill -9 $$/; s/^    after="$(problems)".*/    kill -9 $$/' "$U"; was2="$(cat "$ST/version")"; { "$U" apply </dev/null; } >/dev/null 2>&1; ok "cut off halfway" "$([ -e "$ST/going" ] && echo yes)" yes
+  cp "$M/bin/mighty-update" "$U"; undo 9.4.0; "$U" check >/dev/null; ok "the next day it goes back" "$(cat "$ST/version") $(git -C "$M" rev-parse HEAD) $(grep -c 'BAD RULE' "$HOME/system/CLAUDE.md") $([ -e "$ST/going" ] && echo yes)" "$was2 $(git -C "$O" rev-parse v9.0.0^{commit}) 0 "
+  cp "$M/bin/mighty-update" "$U"      # going back brought the sabotaged one back
+  fake pmset 'echo no'; rm -f "$T/state/power"; version 9.5.0; sign ours v9.5.0; out="$("$U" apply </dev/null 2>&1)"; ok "what was broken before doesn't count against it" "$? $(cat "$ST/version") $(echo "$out" | grep -c 'before the update either')" "0 9.5.0 1"
+  mv "$O" "$O.away"; "$U" check; ok "no network: quiet, tries again tomorrow" "$?" 0; "$U" apply >/dev/null 2>&1; ok "and says so when asked" "$?" 1
+  exit $bad
+); bad=$((bad+$?))
+fake pmset 'printf " sleep                0\n autorestart          1\n"'; bash "$HERE/setup.sh" files </dev/null >/dev/null 2>&1
 
 echo "Backup"
 B="$HOME/system/bin/backup.sh"; mkdir -p "$HOME/.claude/skills/synced/x"; touch "$HOME/.claude/skills/synced/x/SKILL.md"; "$B" >/dev/null 2>&1; ok "skills Claude downloads by itself are not backed up" "$(ls "$HOME/.mighty-backup/claude/skills")" scope
