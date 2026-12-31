@@ -19,7 +19,7 @@ what is new, keep what they changed or added, tell them what changed, and remove
   laptop reach this Mini. It starts when the owner's account logs in, and restarts if it dies.
 - It needs `~/code` marked as trusted in `~/.claude.json`, or it stops with "Workspace not trusted". The setup does that.
 - **Claude Bridge** (`~/Applications`) is the small app the bridge starts from. macOS ties permissions such as Full Disk Access to it, so they stay when Claude updates.
-  `~/system/bin/bridge-app check` says whether it is used, and whether Full Disk Access is on. A Mini from before version 1.2 changes over when a person runs `~/system/bin/bridge-app on` in Terminal:
+  `~/system/bin/bridge-app check` says whether it is used, and which permissions are on. A Mini from before version 1.2 changes over when a person runs `~/system/bin/bridge-app on` in Terminal:
   it asks about Full Disk Access and restarts the bridge. Never remake the app when it works: macOS would forget its permissions.
 - Logs: `~/Library/Logs/mighty-bridge.{out,err}.log`.
 - **Claude never stops, reloads or edits it.** That ends every live session. A person restarts it, in Terminal at the Mini or over
@@ -67,6 +67,7 @@ That is for the one key that connects 1Password. Any other key, the owner saves 
 ## Known traps
 
 - **Desktop, Documents, Downloads:** without Full Disk Access, macOS can hold a program forever on these while it waits for someone to click Allow. Keep work in `~/code`.
+- **"No route to host" for anything on the local network,** while the internet works: macOS blocks Claude Bridge there until the owner allows it, under Privacy & Security, Local Network.
 - **Folders synced by Dropbox, iCloud or Google Drive** can do the same. Use the service's API, or have the owner copy the files into `~/code`.
 - **Over SSH, `claude auth status` says signed out** even when it isn't: the keychain is only open in the owner's own session. A sign-in done over
   SSH lands in `~/.claude/.credentials.json`, which the bridge ignores. Sign in at the Mini or over Screen Sharing.

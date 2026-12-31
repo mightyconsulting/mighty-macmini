@@ -142,7 +142,7 @@ app() {      # Claude Bridge: the small app the bridge starts from, so macOS per
 }
 access() {      # before the bridge starts, because macOS only looks at this when a program starts
   running && return 0; [ -x "$APP" ] && [ -t 0 ] || return 0
-  say "Full Disk Access (you can skip this)"; "$HOME/system/bin/bridge-app" access || true
+  say "What Claude can reach (you can skip these)"; "$HOME/system/bin/bridge-app" access || true
 }
 running() { launchctl print "$DOMAIN/$BRIDGE" >/dev/null 2>&1; }
 from_app() { grep -qsF "<string>$APP</string>" "$AGENTS/$BRIDGE.plist"; }

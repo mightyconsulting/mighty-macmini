@@ -1,9 +1,9 @@
 #!/bin/bash
 # bridge-app: starts the bridge from a small app of its own, Claude Bridge, so macOS permissions stay when Claude updates.
 #
-#   bridge-app check     is the app here, does it work, and does it have Full Disk Access? Changes nothing
+#   bridge-app check     is the app here, does it work, and which permissions does it have? Changes nothing
 #   bridge-app build     make the app, if it isn't there yet. Never touches the bridge
-#   bridge-app access    open the setting for Full Disk Access, for a person at the Mini
+#   bridge-app access    turn on its permissions (local network, Full Disk Access), for a person at the Mini
 #   bridge-app on        start the bridge from the app
 #   bridge-app off       start Claude directly again
 #
@@ -37,6 +37,7 @@ build() {
 <key>CFBundleVersion</key><string>1</string>
 <key>LSMinimumSystemVersion</key><string>15.0</string>
 <key>LSUIElement</key><true/>
+<key>NSLocalNetworkUsageDescription</key><string>So Claude can reach other devices on your network when you ask it to.</string>
 </dict></plist>
 PLIST
   # hardened, with no exceptions: nothing can be loaded into it
@@ -51,13 +52,19 @@ look() {      # the app checks itself, started by launchd, so macOS judges the a
   for _ in $(seq 40); do sleep 0.5; grep -q "programs it starts" "$o" && break; done; launchctl remove $j 2>/dev/null
   awk '/programs it starts/{print; exit} {print}' "$o" | sed 's/^claude-bridge app: //' > "$o.said"; cat "$o.said"
   local ok=1; grep -q "programs it starts" "$o.said" && ! grep -qE '(signed by Anthropic|starts from this app): NO$' "$o.said" && ok=0
+  LOCAL=off; grep -q 'Local network: on' "$o.said" && LOCAL=on
   ACCESS=off; grep -q 'Full Disk Access: on' "$o.said" && ACCESS=on; rm -f "$o" "$o.said"; return $ok
 }
 access() {
   look >/dev/null || { echo "Claude Bridge doesn't work here yet: bridge-app check" >&2; return 1; }
+  local a=""
+  if [ "$LOCAL" = on ]; then echo "Local network: on."; else
+    echo "Lets Claude reach other things on your network, such as a printer or another computer."
+    printf 'If macOS just asked about Claude Bridge and your local network, click Allow. If not, press Return for the settings and turn it on there.\nType s to skip: '; read -r a || { echo; return 0; }
+    if [ "$a" != s ] && [ "$a" != S ]; then look >/dev/null; if [ "$LOCAL" = off ]; then open "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork"; printf 'Turn on Claude Bridge, then press Return: '; read -r a || true; look >/dev/null; fi; echo "Local network: $LOCAL."; fi; fi
   if [ "$ACCESS" = on ]; then echo "Full Disk Access is on."; return 0; fi
   echo "Lets Claude open everything on this MacMini, also Desktop, Documents, Mail and Messages. You can turn it off any time."
-  local a=""; printf 'Press Return to open the settings, or type s to skip: '; read -r a || { echo; return 0; }
+  a=""; printf 'Press Return to open the settings, or type s to skip: '; read -r a || { echo; return 0; }
   if [ "$a" = s ] || [ "$a" = S ]; then return 0; fi
   open -R "$APP"; open "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
   printf 'Turn on Claude Bridge in the list. If it is not there, drag it in from the Finder window.\nIf macOS offers to quit it, choose Later. Then press Return: '; read -r a || true

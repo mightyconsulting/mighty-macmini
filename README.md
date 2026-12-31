@@ -91,9 +91,13 @@ Claude signs you out about every 4 weeks, and we can't change that. You get an a
 
 With Tailscale you can also have a private page for it on your MacMini. Say "turn on the sign-in page", and open it on your phone. The alert then has the link. If you miss it, you'll have to sign in at your MacMini or over Screen Sharing.
 
-### Full Disk Access
+### What Claude can reach
 
-You decide if Claude can open everything on your MacMini, also Desktop, Documents, Mail and Messages. The full setup asks, and you can skip it. macOS gives this permission to Claude Bridge, a small app the setup makes on your MacMini, so it stays when Claude updates. To change it later, go to System Settings, Privacy & Security, Full Disk Access.
+macOS asks if Claude Bridge can use your local network. Allow it if you want Claude to reach other things in your home or office, such as a printer or another computer.
+
+You also decide if Claude can open everything on your MacMini, also Desktop, Documents, Mail and Messages. This is called Full Disk Access. The full setup asks, and you can skip it.
+
+Claude Bridge is a small app the setup makes on your MacMini. macOS gives these permissions to the app, so they stay when Claude updates. To change them later, go to System Settings, Privacy & Security.
 
 ### Your Claude account
 

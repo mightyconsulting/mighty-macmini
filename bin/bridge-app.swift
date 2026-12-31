@@ -6,7 +6,7 @@
 //
 // It takes no instructions: the command below is fixed when it is built (by bridge-app), the environment is rebuilt from a
 // short list, and it only starts a program signed by Anthropic. Run by anything but the bridge's launchd job, it exits.
-//   --check   say whether it would work (Claude's signature, Full Disk Access); starts no bridge
+//   --check   say whether it would work (Claude's signature, local network, Full Disk Access); starts no bridge
 import Foundation
 import Security
 
@@ -75,6 +75,14 @@ func finish(_ pid: pid_t) -> Int32 {
 let guarded = home + "/Library/Application Support/com.apple.TCC/TCC.db"
 func fullDiskAccess() -> Bool { let f = open(guarded, O_RDONLY); if f >= 0 { close(f) }; return f >= 0 }
 
+/// Asks who is on the local network, the way every Mac does (Bonjour). macOS refuses it until the owner allows this app, and asks them the first time.
+func localNetwork() -> Bool {
+    let s = socket(AF_INET, SOCK_DGRAM, 0); guard s >= 0 else { return false }; defer { close(s) }
+    var to = sockaddr_in(); to.sin_len = UInt8(MemoryLayout<sockaddr_in>.size); to.sin_family = sa_family_t(AF_INET); to.sin_port = UInt16(5353).bigEndian; to.sin_addr.s_addr = inet_addr("224.0.0.251")
+    let ask: [UInt8] = [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 9] + Array("_services".utf8) + [7] + Array("_dns-sd".utf8) + [4] + Array("_udp".utf8) + [5] + Array("local".utf8) + [0, 0, 12, 0, 1]
+    return withUnsafePointer(to: &to) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { sendto(s, ask, ask.count, 0, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } } == ask.count
+}
+
 // Hold the real file, not the link: the link moves with each update.
 guard let real = realpath(claudeLink, nil).map({ String(cString: $0) }) else { fail("Claude is not at \(claudeLink)") }
 let args = Array(CommandLine.arguments.dropFirst())
@@ -83,6 +91,7 @@ if args == ["--check"] {
     let ok = signedFile(real)
     say("Claude \((real as NSString).lastPathComponent) signed by Anthropic: \(ok ? "yes" : "NO")")
     if ok { say("starts from this app: \(finish(start(real, ["--version"], input: "y\n", check: true)) == 0 ? "yes" : "NO")") }
+    say("Local network: \(localNetwork() ? "on" : "OFF")")
     say("Full Disk Access: \(fullDiskAccess() ? "on" : "OFF")")
     say("programs it starts have it too: \(finish(start("/bin/dd", ["if=" + guarded, "of=/dev/null", "count=0", "status=none"], input: nil, check: false)) == 0 ? "yes" : "NO")")
     exit(0)
