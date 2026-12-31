@@ -4,6 +4,7 @@
 # Backs up what exists nowhere else: global CLAUDE.md, settings, memory, ~/system docs and tooling.
 # Projects in ~/code have their own GitHub repos.
 set -euo pipefail
+export GIT_TERMINAL_PROMPT=0      # a GitHub sign-in that ran out is a failure, not a question
 REPO="$HOME/.mighty-backup"
 C="$HOME/.claude"
 [ -d "$REPO/.git" ] || { echo "backup: $REPO is not a git clone" >&2; exit 78; }
