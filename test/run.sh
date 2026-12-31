@@ -174,11 +174,35 @@ echo "Sign-in page"
   touch "$T/tsno"; ok "passes on what Tailscale asks for" "$("$PG" on 2>&1 | grep -c 'f/serve') $([ -e "$J" ] && echo there)" "1 "; rm "$T/tsno"
   : > "$T/tslog"; out="$("$PG" on 2>&1)"; ok "turns on, for the owner only" "$? $(cat "$T/tslog") $(/usr/libexec/PlistBuddy -c 'Print :EnvironmentVariables:SIGNIN_OWNER' "$J")" "0 serve --bg --https=443 --set-path=/signin http://127.0.0.1:8104 me@x"
   ok "the alert has the link" "$(WATCHDOG_STATE_DIR="$T/w4" bash "$HOME/system/bin/watchdog.sh" | grep -c 'phone: https://mini.x.ts.net/signin/$')" 1
-  echo '{"Web":{"mini.x.ts.net:443":{"Handlers":{"/signin":{"Proxy":"http://127.0.0.1:8104"}}}}}' > "$T/serve"; "$PG" off >/dev/null; ok "turns off" "$(tail -1 "$T/tslog") $([ -e "$J" ] && echo there)$("$PG" status)" "serve --https=443 --set-path=/signin off Off."
+  echo '{"Web":{"mini.x.ts.net:443":{"Handlers":{"/signin":{"Proxy":"http://127.0.0.1:8104"}}}}}' > "$T/serve"; "$PG" off >/dev/null; ok "turns off" "$(tail -1 "$T/tslog") $([ -e "$J" ] && echo there)$("$PG" status)" "serve --https=443 --set-path=/signin off Off."; rm "$T/serve"
+  "$PG" auto; ok "stays off once the owner turned it off" "$([ -e "$J" ] && echo there)" ""; rm "$HOME/.local/share/mighty/signin-off"
+  fake osascript 'echo "$*" >> '"$T/state/said"; echo 'NTFY_TOPIC=x' > "$HOME/system/notify.conf"; fake curl 'echo "$*" >> '"$T/state/said"'; printf 200'; : > "$T/state/said"
+  me Running null; "$PG" auto; "$PG" auto; ok "tells the owner once when Tailscale needs a setting" "$(grep -c 'HTTPS Certificates' "$T/state/said") $([ -e "$J" ] && echo there)" "1 "
+  me Running '["mini.x.ts.net"]'; WATCHDOG_DRY_RUN= WATCHDOG_STATE_DIR="$T/w5" bash "$HOME/system/bin/watchdog.sh" --quiet; ok "turns itself on when Tailscale is ready, and says so" "$(cat "$HOME/system/signin-url") $(grep -c 'from your phone now' "$T/state/said")" "https://mini.x.ts.net/signin/ 1"
+  echo '{"Web":{"mini.x.ts.net:443":{"Handlers":{"/signin":{"Proxy":"http://127.0.0.1:8104"}}}}}' > "$T/serve"; "$PG" off >/dev/null; rm -f "$HOME/.local/share/mighty"/signin-*; : > "$HOME/system/notify.conf"
   exit $bad
 ); bad=$((bad+$?))
 "$N20" --test "$HERE/test/signin-page.mjs" >"$T/page" 2>&1; ok "the page itself (test/signin-page.mjs)" "$?" 0; [ $bad = 0 ] || grep -E 'not ok|Error' "$T/page" | head
 fake launchctl 'exit 0'; unset APPS
+
+echo "At the Mini"
+(
+  bad=0; S="$T/state"; M="$HOME/system/bin/at-the-mini"; X="$HOME/system/bin"; cp -R "$X" "$T/bin.was"; unset CLAUDECODE
+  "$M" </dev/null >/dev/null 2>&1; ok "refuses anyone but a person" "$?" 1
+  ok "the app opens it in Terminal" "$(osadecompile "$HOME/Applications/Mighty MacMini.app/Contents/Resources/Scripts/main.scpt" | grep -c 'on-screen.*at-the-mini')" 1
+  for b in bridge-app restart-bridge.sh mighty-update; do printf '#!/bin/bash\necho "%s $*" >> %s\n[ "$1" != check ] || cat %s\n' "$b" "$S/did" "$S/access" > "$X/$b"; done
+  printf '#!/bin/bash\necho %s\n' '$(cat '"$S/hours"')' > "$X/renew-login.sh"; printf '#!/bin/bash\necho "claude $*" >> %s\n' "$S/did" > "$HOME/.local/bin/claude"
+  fake launchctl 'cat '"$S/list"; echo basic > "$HOME/system/setup-choice"
+  at() { : > "$S/did"; echo "$1" > "$S/hours"; echo "Full Disk Access: $2" > "$S/access"; printf '%s\t0\tcom.mighty.bridge\n' "$3" > "$S/list"; script -q /dev/null "$M" </dev/null >/dev/null 2>&1; grep -v ' check' "$S/did" | tr '\n' ','; }
+  ok "nothing to do: does nothing" "$(at 400 on 12)" ""
+  ok "about to run out: signs in, no restart" "$(at 50 on 12)" "claude auth login,"
+  ok "ran out: signs in and restarts" "$(at 0 on 12)" "claude auth login,restart-bridge.sh ,"
+  ok "the bridge is down: restarts" "$(at 400 on -)" "restart-bridge.sh ,"
+  ok "no Full Disk Access: offers it, and no restart if skipped" "$(at 400 off 12)" "bridge-app access,"
+  touch "$HOME/.local/share/mighty/waiting"; ok "an update that waits for the owner" "$(at 400 on 12)" "mighty-update apply,"; rm "$HOME/.local/share/mighty/waiting"
+  P="$HOME/Library/LaunchAgents/com.mighty.bridge.plist"; cp "$P" "$T/p"; sed -i '' 's#<string>[^<]*claude-bridge</string>#<string>x</string>#' "$P"; ok "a bridge from before the app: changes over, one restart" "$(at 400 on 12)" "bridge-app on,"; cp "$T/p" "$P"
+  rm -r "$X"; mv "$T/bin.was" "$X"; echo full > "$HOME/system/setup-choice"; cp "$T/fake/claude" "$HOME/.local/bin/claude"; exit $bad
+); bad=$((bad+$?)); fake launchctl 'exit 0'
 
 echo "Alerts"
 N="$HOME/system/bin/notify"; A="$HOME/system/bin/alerts-set"; S="$T/state"; KEYS="$HOME/.mighty/.env"

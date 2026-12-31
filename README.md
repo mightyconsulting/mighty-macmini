@@ -59,7 +59,7 @@ You'll see the disclaimer first, and you have to agree to it to continue. Then y
 
 It asks for your Mac password once to change the power settings. Then it opens a browser to sign in to Claude, and to GitHub for the full setup.
 
-The full setup ends with three things that are easiest to do at your MacMini: connecting 1Password, turning on Screen Sharing, and installing Tailscale. You can skip any of them and come back with `./setup.sh here`.
+The full setup ends with three things that are easiest to do at your MacMini: connecting 1Password, turning on Screen Sharing, and installing Tailscale. You can skip any of them and come back later: open Mighty MacMini on your MacMini.
 
 The key that connects 1Password is the only one you ever paste. Every other key goes into 1Password from any device, and Claude uses it from there.
 
@@ -87,9 +87,15 @@ Claude walks you through the rest one step at a time: locking down your account,
 
 ### Claude sign-in
 
-Claude signs you out about every 4 weeks, and we can't change that. You get an alert 3 days ahead. Say "renew the login" in any session, tap the link, and paste the code back.
+Claude signs you out about every 4 weeks, and we can't change that. You get an alert 3 days ahead. With Tailscale on your MacMini and your phone, the alert has a link to your own private page: tap it, approve, and paste the code. The page turns itself on, and you don't have to save the link. Tailscale may ask you to turn on one setting first.
 
-With Tailscale you can also have a private page for it on your MacMini. Say "turn on the sign-in page", and open it on your phone. The alert then has the link. If you miss it, you'll have to sign in at your MacMini or over Screen Sharing.
+Without Tailscale, say "renew the login" in any session, tap the link, and paste the code back.
+
+The page's address has your MacMini's name in it, and names with a certificate are on a public list. Only you can open the page.
+
+### When something needs you at your MacMini
+
+Press Command and Space, type Mighty MacMini, and press Return. It checks what needs you and goes through it with you: your sign-in, permissions, or a restart. You never have to type a command. You can do it from your laptop with Screen Sharing.
 
 ### What Claude can reach
 
@@ -132,8 +138,8 @@ This is the full setup. The basics only add Node, Claude Code, the power setting
 | `~/.local/share/mighty` | Which version you have, and a copy of the one before it. |
 | `~/.zprofile` | Two lines, so Terminal finds the tools. |
 | `~/.zshrc` | One line, so Claude's sessions can use keys from 1Password. |
-| `~/Applications` | Claude Bridge, the small app the bridge starts from. |
-| `~/Library/LaunchAgents` | Six background services, all named `com.mighty.*`. One more if you turn on the sign-in page. |
+| `~/Applications` | Claude Bridge, the small app the bridge starts from, and Mighty MacMini, for what needs you there. |
+| `~/Library/LaunchAgents` | Six background services, all named `com.mighty.*`. One more for the sign-in page, if you have Tailscale. |
 | Power settings | Never sleep, start after a power cut, wake for the network. |
 | Your GitHub | One private repo, `mighty-backup`: an hourly copy of the setup, so nothing is lost if your MacMini breaks. |
 

@@ -98,7 +98,7 @@ switch() {
 case "${1:-}" in
   check) if from_app "$P"; then echo "The bridge starts from the app."; else echo "The bridge starts Claude directly."; fi; look; ok=$?; if [ -e "$KEEP/asked" ]; then network; echo "Local network: $LOCAL"; fi; exit $ok ;;
   build) build ;;
-  access) person; access; if [ ! -f "$P" ]; then :; elif ! from_app "$P"; then echo "To start the bridge from the app: ~/system/bin/bridge-app on"; elif [ "$ACCESS" = on ]; then echo "If you just turned it on, it counts after the next restart of the bridge."; [ ! -x "$HERE/restart-bridge.sh" ] || echo "To do that now: ~/system/bin/restart-bridge.sh"; fi ;;
+  access) person; access; if [ ! -f "$P" ] || [ -n "${MIGHTY_GUIDED:-}" ]; then :; elif ! from_app "$P"; then echo "To start the bridge from the app: ~/system/bin/bridge-app on"; elif [ "$ACCESS" = on ]; then echo "If you just turned it on, it counts after the next restart of the bridge."; [ ! -x "$HERE/restart-bridge.sh" ] || echo "To do that now: ~/system/bin/restart-bridge.sh"; fi ;;
   on) person; mkdir -p "$KEEP"; [ -f "$P" ] || { echo "There is no bridge here yet." >&2; exit 1; }
     if from_app "$P"; then echo "Already on."; exit 0; fi
     build && look >/dev/null || { echo "Not ready, so nothing was changed." >&2; exit 1; }; access

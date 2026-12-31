@@ -67,10 +67,11 @@ the item's name. You use it from there. The one exception is the key that connec
    - **Tailscale:** the same account on their phone and laptop. In the admin console, under Machines, they choose **Disable Key Expiry** for the Mini, or it drops off the network after some months.
      Then have them open the Mini's screen from the laptop. Free for personal use only; for a business, plans are paid (https://tailscale.com/pricing).
      If they skip it, Screen Sharing still works at home. Never open a port on their router.
-   - **The sign-in page,** once Tailscale is on the Mini and their phone: a private page where they renew the Claude sign-in from their phone. Run `~/system/bin/signin-page on`. If it says HTTPS Certificates
-     are off, they turn them on in Tailscale's admin console and you run it again. Then have them open the link on their phone and keep it.
+   - **The sign-in page,** once Tailscale is on the Mini and their phone: a private page where they renew the Claude sign-in from their phone. It turns itself on. Check with
+     `~/system/bin/signin-page status`; if it's off, `signin-page on` says why. HTTPS Certificates off? They turn them on in Tailscale's admin console and you run it again. Then have them open the link on their phone once and
+     renew, so they've seen it. They don't have to save it: the alert has the link.
    - **Full Disk Access:** `~/system/bin/bridge-app check`. If it's off, say once that turning it on lets you open everything on this Mini, also Desktop, Documents, Mail and Messages, and that it's up to them.
-     If they want it: `~/system/bin/on-screen ~/system/bin/bridge-app access`. It counts after the next restart of the bridge, which ends this session too, so they do that last: `~/system/bin/restart-bridge.sh`.
+     If they want it: `~/system/bin/on-screen ~/system/bin/bridge-app access`. It counts after the next restart of the bridge, which ends this session too, so they do that last, by opening Mighty MacMini at the Mini.
 2. **Lock the way in.** Why: whoever gets into their Claude account can reach this Mini. Ask them to turn on **Require trusted devices** at https://claude.ai/settings/account (on a Team or Enterprise plan,
    an owner turns it on), and two-step sign-in on the email account they use for Claude, on GitHub and on their password manager.
 3. **Alerts.** Why: the Mini tells them when the bridge is down or their sign-in is about to run out. Ask where they want them: Slack, email, or a free phone app. More than one is fine.
@@ -93,7 +94,7 @@ the item's name. You use it from there. The one exception is the key that connec
 
 Something from step 1 still open? Ask now when they'll be at the Mini.
 
-End with what they need day to day (README, "Day to day"), in a few lines. Also: the sign-in runs out about every 4 weeks and they'll get a warning; the sign-in page or saying "renew the login" fixes it from their phone.
+End with what they need day to day (README, "Day to day"), in a few lines. Also: the sign-in runs out about every 4 weeks and they'll get an alert with what to do, from their phone. If something ever needs them at the Mini, they open Mighty MacMini there: Command and Space, type Mighty MacMini, Return.
 Then run `setup.sh check`, and tell them anything that isn't right.
 
 **Now the work.** Say they're all set, and ask what they'd like to hand off first. If they mentioned something earlier, offer that.

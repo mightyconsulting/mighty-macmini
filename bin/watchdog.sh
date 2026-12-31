@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Watches the bridge (the always-on `claude remote-control`). It only looks and tells; it never restarts anything.
+# The one thing it does: once Tailscale is on the Mini, it turns on the sign-in page (signin-page auto), so its alert can have the link.
 #
 #   ~/system/bin/watchdog.sh          check now, print
 #   ~/system/bin/watchdog.sh --quiet  for launchd, every 5 minutes: silent unless something is wrong
@@ -18,9 +19,12 @@ NODE="$HOME/.local/node/current/bin/node"
 ERRLOG="$HOME/Library/Logs/mighty-bridge.err.log"
 LABEL=com.mighty.bridge
 EXPIRY_WARN_DAYS=3
-FIX="Fix, at the Mini or over Screen Sharing: run claude auth login in Terminal, then ~/system/bin/restart-bridge.sh"
+OPEN="At your MacMini or over Screen Sharing: press Command and Space, type Mighty MacMini, and press Return. It fixes this with you."
+FIX="$OPEN"
 RENEW="Renew from any session: say \"renew the login\". Claude runs ~/system/bin/renew-login.sh, you approve the link on your phone and paste the code back. No restart needed."
 page="$(cat "$HOME/system/signin-url" 2>/dev/null || true)"
+[ -z "$page" ] || FIX="Renew your sign-in on your phone: $page
+If Claude isn't back 5 minutes later: $OPEN"
 mkdir -p "$ST"
 now=$(date +%s)
 
@@ -35,7 +39,7 @@ split() { key=${1%%"$US"*}; local r=${1#*"$US"}; rep=${r%%"$US"*}; r=${r#*"$US"}
 line=$(launchctl list 2>/dev/null | awk -v l="$LABEL" '$3==l {print $1" "$2}')
 if [ -z "$line" ]; then
   alert not-loaded 3600 "Bridge NOT LOADED" "launchd does not know about the bridge. No sessions can start.
-Fix, at the Mini or over Screen Sharing: ~/system/bin/restart-bridge.sh"
+$OPEN"
 else
   pid=${line%% *}; status=${line##* }
   if [ "$pid" = "-" ]; then
@@ -146,6 +150,8 @@ for f in "$ST"/sent_*; do
   case "$active_keys" in *" $key "*) continue ;; esac
   send "Resolved: $key" "The \"$key\" condition on the Mini's bridge has cleared." && rm -f "$f"
 done
+
+if [ $QUIET = 1 ] && [ "$DRY" != 1 ] && [ -z "$page" ]; then "$HOME/system/bin/signin-page" auto >/dev/null 2>>"$LOG"; fi
 
 # ── Log + exit ───────────────────────────────────────────────────────────────
 {

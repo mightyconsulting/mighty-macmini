@@ -3,12 +3,14 @@
 # as long as the Mini is on. Needs Tailscale on the Mini and on the phone: only the owner's own Tailscale account gets in.
 #
 #   signin-page on        turn it on, or bring it up to date
-#   signin-page off       turn it off
+#   signin-page off       turn it off, and keep it off
+#   signin-page auto      what the watchdog runs: turns it on once Tailscale is there, unless the owner turned it off
 #   signin-page status    is it on, and where?
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SIGNIN_SCRIPT=renew-login.sh SIGNIN_LABEL=com.mighty.signin SIGNIN_PORT=8104; [ ! -r "$HOME/system/bridge.conf" ] || . "$HOME/system/bridge.conf"      # for a Mini with other names
 L="$SIGNIN_LABEL"; P="$HOME/Library/LaunchAgents/$L.plist"; D="gui/$(id -u)"; LOG="$HOME/Library/Logs/mighty-signin.log"; URL_FILE="$HOME/system/signin-url"      # that file has the address, for the watchdog
+KEEP="$HOME/.local/share/mighty"; NO="$KEEP/signin-off"
 stop() { echo "$*" >&2; exit 1; }
 TS="${APPS:-/Applications}/Tailscale.app/Contents/MacOS/Tailscale"; [ -x "$TS" ] || TS="$(command -v tailscale || true)"
 net() {      # sets NAME, OWNER and PROBLEM from what Tailscale says
@@ -57,10 +59,21 @@ PY
 off() {
   if [ -n "$TS" ]; then net; [ "$(taken)" != "http://127.0.0.1:$SIGNIN_PORT" ] || serve --https=443 --set-path=/signin off || echo "Tailscale said: $SAID" >&2; fi
   launchctl bootout "$D/$L" 2>/dev/null; rm -f "$P" "$URL_FILE"; echo "Off."; }
+tell() {      # once each, and only when it gets to the owner's phone
+  [ ! -e "$KEEP/signin-told-$1" ] && grep -qsE '^(NTFY_TOPIC|SLACK_WEBHOOK_URL|ALERT_EMAIL_USER)=.' "$HOME/system/notify.conf" "$HOME/.mighty/.env" && "$HOME/system/bin/notify" "$2" && touch "$KEEP/signin-told-$1"; }
+auto() {
+  [ ! -e "$NO" ] && [ ! -e "$URL_FILE" ] && [ -n "$TS" ] || return 0
+  mkdir -p "$KEEP"; net
+  case "$PROBLEM" in
+    "") [ -z "$(find "$KEEP/signin-tried" -mmin -60 2>/dev/null)" ] || return 0; touch "$KEEP/signin-tried"      # once an hour, if it doesn't work
+      if ( on ); then tell on "You can renew your Claude sign-in from your phone now. Nothing to do yet: when it's about to run out, the alert has the link."; fi ;;
+    *"HTTPS Certificates"*) tell https "Turn on one setting, and you can renew your Claude sign-in from your phone: open https://login.tailscale.com/admin/dns and turn on HTTPS Certificates, at the bottom. Your MacMini does the rest." ;;
+  esac; return 0; }
 
 case "${1:-}" in
-  on) on ;;
-  off) off ;;
+  on) rm -f "$NO"; on ;;
+  off) mkdir -p "$KEEP"; touch "$NO"; off ;;
+  auto) auto ;;
   status) if [ -f "$URL_FILE" ] && launchctl print "$D/$L" >/dev/null 2>&1; then echo "On: $(cat "$URL_FILE")"; else echo "Off."; exit 1; fi ;;
-  *) sed -n '2,8p' "$0"; exit 64 ;;
+  *) sed -n '2,9p' "$0"; exit 64 ;;
 esac

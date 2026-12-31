@@ -5,9 +5,10 @@
 #   renew-login.sh start          start the login; prints the claude.ai link for the owner to approve on their phone
 #   renew-login.sh code '<code>'  feed the one-time code they paste back; verifies the keychain + new expiry
 #   renew-login.sh status         login expiry + bridge PID (read-only)
+#   renew-login.sh hours          whole hours left, 0 when it ran out or can't be read
 #
-# Only once the login has ALREADY expired (no session can start): at the Mini (or over
-# Screen Sharing) run `claude auth login`, then ~/system/bin/restart-bridge.sh.
+# Once the login has ALREADY expired, no session can start: the owner renews it on the sign-in page,
+# or opens Mighty MacMini at the Mini (or over Screen Sharing).
 # Never prints token values: expiry DATES and keychain write times only.
 set -uo pipefail
 D="$HOME/.claude-renew"; FIFO="$D/in.fifo"; OUT="$D/out.log"
@@ -51,5 +52,8 @@ case "${1:-}" in
   status)
     echo "login expires: $(expiry)"; echo "bridge pid:    $(bridge_pid)"
     ;;
-  *) sed -n '2,12p' "$0"; exit 64 ;;
+  hours)
+    "$NODE" -e 'try{const o=JSON.parse(require("child_process").execFileSync("security",["find-generic-password","-s","Claude Code-credentials","-a",process.env.USER,"-w"],{timeout:10000,stdio:["ignore","pipe","ignore"]})).claudeAiOauth;console.log(Math.max(0,Math.floor((o.refreshTokenExpiresAt-Date.now())/36e5))||0)}catch{console.log(0)}'
+    ;;
+  *) sed -n '2,13p' "$0"; exit 64 ;;
 esac

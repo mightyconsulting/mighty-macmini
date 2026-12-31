@@ -1,11 +1,16 @@
 # What's new
 
+## 1.3.0 (December 31, 2026)
+
+- **Renewing your sign-in is one tap away.** If you have Tailscale, the page for it now turns itself on, and the alert has the link. There's nothing to save.
+- **No more commands to type.** When something needs you at your MacMini, open Mighty MacMini there. It checks what's needed and goes through it with you.
+
 ## 1.2.0 (December 31, 2026)
 
 - **Permissions that stay.** Claude can now start from a small app of its own, so what you allow in macOS stays when Claude updates. You can also give it Full Disk Access, if you want Claude to open everything on your MacMini.
-- **A sign-in page for your phone.** Renew your Claude sign-in on a private page, with no session needed. You need Tailscale on your MacMini and your phone. Say "turn on the sign-in page" to Claude.
+- **A sign-in page for your phone.** Renew your Claude sign-in on a private page, with no session needed. You need Tailscale on your MacMini and your phone. It turns itself on.
 
-At your MacMini: to start using the app, open Terminal there or over Screen Sharing and run `~/system/bin/bridge-app on`. It restarts the bridge, so your open sessions stop for about a minute.
+At your MacMini: to start using the app, press Command and Space there or over Screen Sharing, type Mighty MacMini, and press Return. It restarts the bridge, so your open sessions stop for about a minute.
 
 ## 1.1.0 (December 31, 2026)
 

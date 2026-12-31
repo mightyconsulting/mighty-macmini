@@ -52,6 +52,7 @@ back() {
     elif [ -d "$was/$p" ]; then mkdir -p "$HOME/$p"; cp -cRPp "$was/$p/." "$HOME/$p/" || bad=1
     elif [ -e "$was/$p" ]; then cmp -s "$was/$p" "$HOME/$p" || { cp -cp "$was/$p" "$HOME/$p.back" && mv -f "$HOME/$p.back" "$HOME/$p"; } || bad=1
     elif there "$HOME/$p"; then rm -rf "${HOME:?}/$p"; fi; done      # Claude Bridge.app is never replaced by an update, so there is nothing to take back
+  [ -e "$was/system/bin/at-the-mini" ] || rm -rf "$HOME/Applications/Mighty MacMini.app"
   for p in $(ours "$AGENTS"); do
     if [ ! -e "$SNAP/agents/$p" ]; then launchctl bootout "$DOMAIN/${p%.plist}" 2>/dev/null; rm -f "$AGENTS/$p"
     elif ! cmp -s "$SNAP/agents/$p" "$AGENTS/$p"; then cp -p "$SNAP/agents/$p" "$AGENTS/$p"; launchctl bootout "$DOMAIN/${p%.plist}" 2>/dev/null; launchctl bootstrap "$DOMAIN" "$AGENTS/$p" || bad=1; fi; done
@@ -64,10 +65,10 @@ problems() { local out; out="$("$REPO/setup.sh" check </dev/null 2>&1)"; printf 
 
 apply() {
   look || stop "Can't reach GitHub right now. Nothing was changed."
-  [ -n "$NEW" ] || { [ -z "$UNSIGNED" ] || stop "Version $UNSIGNED is on GitHub, but it isn't signed with our key, so it was not installed."; echo "Already up to date: version $HAVE."; return 0; }
+  [ -n "$NEW" ] || { [ -z "$UNSIGNED" ] || stop "Version $UNSIGNED is on GitHub, but it isn't signed with our key, so it was not installed."; rm -f "$STATE/waiting"; echo "Already up to date: version $HAVE."; return 0; }
   [ "$(repo symbolic-ref --short -q HEAD)" = main ] && [ -z "$(repo status --porcelain --untracked-files=no)" ] && repo merge-base --is-ancestor HEAD "refs/mighty/v$NEW^{commit}" ||
     stop "The setup's own folder ($REPO) has changes that aren't ours, so it was left alone. Save them somewhere else first. Nothing was changed."
-  if new_terms && ! person; then stop "Version $NEW comes with a new disclaimer, and only the owner can accept it. In Terminal at the Mini or over Screen Sharing: ~/system/bin/mighty-update apply. Nothing was changed."; fi
+  if new_terms && ! person; then echo "$NEW" > "$STATE/waiting"; stop "Version $NEW comes with a new disclaimer, and only the owner can accept it: at the Mini or over Screen Sharing, they open Mighty MacMini, and it does the update with them. Nothing was changed."; fi
   echo "Updating from $HAVE to $NEW. First a test of how it is now."; log "update $HAVE to $NEW"
   local before after line broke="" out; before="$(problems)"
   keep || { rm -f "$STATE/going"; stop "Couldn't make a copy to go back to. Nothing was changed."; }
@@ -81,7 +82,7 @@ apply() {
     log "going back: $broke"; rm -f "$out"
     back || stop "The update didn't work, and going back didn't fully work either. The old files are in $SNAP and the log is $LOG. What went wrong:"$'\n'"$broke"
     stop "Version $NEW didn't work here, so your Mini is back on $HAVE. What went wrong:"$'\n'"$broke""The log: $LOG"; fi
-  rm -f "$STATE/going"; log "now on $NEW"; echo "Done. This Mini is on version $NEW."
+  rm -f "$STATE/going" "$STATE/waiting"; log "now on $NEW"; echo "Done. This Mini is on version $NEW."
   [ ! -f "$out" ] || grep -E 'older settings|new version next to it' "$out"; rm -f "$out"
   [ -z "$after" ] || printf 'These did not work before the update either:\n%s\n' "$after"
   echo; notes; }
@@ -105,7 +106,7 @@ main() {
       if [ -z "$NEW" ]; then [ -z "$UNSIGNED" ] || log "ignored $UNSIGNED: not signed by us"; exit 0; fi
       [ "$(cat "$STATE/told" 2>/dev/null)" != "$NEW" ] || exit 0
       text="Version $NEW of your Mighty MacMini setup is out. $(notes | sed -n 's/^- \*\*\([^*]*\)\*\*.*/\1/p' | tr '\n' ' ')"
-      if new_terms; then text+="It has a new disclaimer, so you'll need to be at your MacMini or use Screen Sharing. Ask Claude about it."; else text+="To get it, say \"update my Mini\" to Claude."; fi
+      if new_terms; then echo "$NEW" > "$STATE/waiting"; text+="It has a new disclaimer for you to accept. At your MacMini or over Screen Sharing: press Command and Space, type Mighty MacMini, and press Return. It does the update with you."; else text+="To get it, say \"update my Mini\" to Claude."; fi
       "$HOME/system/bin/notify" "$text" && echo "$NEW" > "$STATE/told" ;;
   esac; }
 main "$@"; exit      # read in full before it starts, because an update replaces this file

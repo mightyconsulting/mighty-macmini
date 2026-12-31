@@ -97,8 +97,8 @@ files() {
   mkdir -p "$HOME/system/bin" "$HOME/code" "$HOME/Library/Logs"
   if basic; then
     say "The bridge's own scripts"
-    for b in watchdog.sh log-rotate.sh renew-login.sh restart-bridge.sh notify alerts-set on-screen mighty-update bridge-app bridge-app.swift signin-page signin-page.mjs; do install -m 755 "$HERE/bin/$b" "$HOME/system/bin/"; done
-    notify_conf; /usr/bin/python3 "$HERE/templates/config.py" basic; about; return
+    for b in watchdog.sh log-rotate.sh renew-login.sh restart-bridge.sh notify alerts-set on-screen mighty-update bridge-app bridge-app.swift signin-page signin-page.mjs at-the-mini; do install -m 755 "$HERE/bin/$b" "$HOME/system/bin/"; done
+    notify_conf; /usr/bin/python3 "$HERE/templates/config.py" basic; helper; about; return
   fi
   say "Rules, guards and settings"
   mkdir -p "$HOME/system/hooks"
@@ -110,7 +110,11 @@ files() {
     grep -qs 'op-shell.zsh' "$rc" || printf '\n[ -f "$HOME/system/bin/op-shell.zsh" ] && source "$HOME/system/bin/op-shell.zsh"\n' >> "$rc"; done
   notify_conf
   /usr/bin/python3 "$HERE/templates/config.py"
-  about
+  helper; about
+}
+helper() {      # Mighty MacMini: an app that opens at-the-mini in Terminal, for what needs a person here. Nobody has to type a command
+  local a="$HOME/Applications/Mighty MacMini.app"; [ ! -d "$a" ] || return 0; mkdir -p "$HOME/Applications"
+  osacompile -o "$a" -e 'do shell script "exec \"$HOME/system/bin/on-screen\" \"$HOME/system/bin/at-the-mini\""' && echo "made ~/Applications/Mighty MacMini.app" || echo "Couldn't make the Mighty MacMini app. Everything else works the same."
 }
 about() {      # for mighty-update: which version is here, where it came from, and the key new ones have to be signed with
   local s="$HOME/.local/share/mighty"; mkdir -p "$s"
@@ -201,6 +205,17 @@ here() {      # everything that needs a person at the Mini, in one go, so the re
       if curl -fsSL https://pkgs.tailscale.com/stable/Tailscale-latest-macos.pkg -o "$pkg" && pkgutil --check-signature "$pkg" | grep 'Developer ID Installer: Tailscale Inc' >/dev/null; then
         open "$pkg"; go "Click through the installer, allow what macOS asks, and sign in. Then press Return: " || true
       else echo "The download didn't work. Claude will come back to it."; fi; rm -f "$pkg"; fi; fi
+  if [ -d "${APPS:-/Applications}/Tailscale.app" ] && [ ! -e "$HOME/.local/share/mighty/signin-off" ]; then page; fi
+}
+page() {      # the sign-in page comes with Tailscale. The watchdog also turns it on, for someone who gets Tailscale later
+  local b="$HOME/system/bin/signin-page" said; if "$b" status >/dev/null 2>&1; then echo "Your sign-in page is on."; return 0; fi
+  echo "Turning on your private page to renew the Claude sign-in from your phone..."
+  if said="$("$b" on 2>&1)"; then echo "It's on. When your sign-in is about to run out, the alert has the link."; return 0; fi
+  case "$said" in *"HTTPS Certificates"*)
+    if go "Tailscale needs one setting for this: HTTPS Certificates, at the bottom of the page. Press Return to open it, or type s to skip: "; then
+      open "https://login.tailscale.com/admin/dns"; go "Turn on HTTPS Certificates, then press Return: " || true
+      if "$b" on >/dev/null 2>&1; then echo "It's on. When your sign-in is about to run out, the alert has the link."; return 0; fi; fi ;; esac
+  echo "Not on yet. Your MacMini turns it on by itself when Tailscale is ready."
 }
 
 check() {
@@ -235,8 +250,8 @@ check() {
 remove() {
   say "Remove"
   printf 'This ends every live Claude session on this Mini and stops the background jobs. Your projects stay. Go ahead? [y/N] '; read -r a; [ "$a" = y ] || [ "$a" = Y ] || exit 1
-  if [ -f "$AGENTS/com.mighty.signin.plist" ]; then "$HOME/system/bin/signin-page" off || true; fi
-  for j in $JOBS "$BRIDGE"; do launchctl bootout "$DOMAIN/$j" 2>/dev/null || true; rm -f "$AGENTS/$j.plist"; done; rm -rf "$HOME/Applications/Claude Bridge.app"
+  if [ -f "$AGENTS/com.mighty.signin.plist" ]; then "$HOME/system/bin/signin-page" off || true; fi; rm -f "$HOME/.local/share/mighty"/signin-*
+  for j in $JOBS "$BRIDGE"; do launchctl bootout "$DOMAIN/$j" 2>/dev/null || true; rm -f "$AGENTS/$j.plist"; done; rm -rf "$HOME/Applications/Claude Bridge.app" "$HOME/Applications/Mighty MacMini.app"
   local s="$HOME/.claude/settings.json"
   if [ -f "$s.before-mighty" ]; then mv "$s.before-mighty" "$s"; echo "Your old Claude settings are back."; elif [ -f "$s" ] && ! basic; then mv "$s" "$s.mighty"; echo "Claude's settings were moved to $s.mighty"; fi
   echo "Left in place: ~/code, ~/system, ~/.claude/CLAUDE.md, the tools in ~/.local and the power settings. To let it sleep again: sudo pmset -a sleep 1"

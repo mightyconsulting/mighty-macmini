@@ -1,0 +1,39 @@
+#!/bin/bash
+# at-the-mini: everything that needs its owner at the Mini or over Screen Sharing, in one go. Mighty MacMini, the app in ~/Applications, opens it,
+# so nobody has to type a command. It also works when Claude can't: that is when the sign-in ran out. It looks first, and only asks for what is left.
+# For a person only: it can restart the bridge, which every session runs through.
+set -uo pipefail
+B="$HOME/system/bin"; STATE="$HOME/.local/share/mighty"; export PATH="$HOME/.local/bin:$PATH" MIGHTY_GUIDED=1
+P="$HOME/Library/LaunchAgents/com.mighty.bridge.plist"
+say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
+runs() { launchctl list | awk '$3=="com.mighty.bridge" && $1!="-" {f=1} END {exit !f}'; }
+from_app() { grep -qs 'Claude Bridge.app/Contents/MacOS/claude-bridge</string>' "$P"; }
+full_access() { "$B/bridge-app" check 2>/dev/null | grep -q '^Full Disk Access: on'; }
+
+main() {
+  [ -t 0 ] && [ -z "${CLAUDECODE:-}" ] || { echo "This is for a person: open Mighty MacMini at the Mini or over Screen Sharing." >&2; exit 1; }
+  say "Mighty MacMini"; echo "This checks what needs you here, and goes through it with you."
+  local restart="" left had repo; repo="$(cat "$STATE/repo" 2>/dev/null)"
+
+  if [ -e "$STATE/waiting" ]; then say "An update is waiting for you"; "$B/mighty-update" apply || true; fi
+
+  left="$("$B/renew-login.sh" hours)"
+  if [ "$left" -le 72 ]; then
+    say "Your Claude sign-in"; if [ "$left" -le 0 ]; then echo "It ran out."; else echo "It runs out in $left hours."; fi
+    echo "Your browser opens. Approve it there."
+    if claude auth login; then [ "$left" -gt 0 ] || restart=1; else echo "That didn't work. Open Mighty MacMini again to try once more."; exit 1; fi
+  else echo "Your Claude sign-in is good."; fi
+
+  if [ -f "$P" ] && ! from_app; then
+    say "Claude Bridge"; echo "A small app that keeps your macOS permissions on when Claude updates."
+    if ( "$B/bridge-app" on ); then restart=""; fi
+  elif [ -f "$P" ]; then
+    if full_access; then echo "Claude Bridge has its permissions."; else "$B/bridge-app" access || true; ! full_access || restart=1; fi
+  fi
+  runs || restart=1
+  if [ -n "$restart" ]; then say "Restart the bridge"; echo "Needed for what you just did, or because it isn't running."; "$B/restart-bridge.sh" || true; fi
+
+  if [ "$(cat "$HOME/system/setup-choice" 2>/dev/null)" != basic ] && [ -x "$repo/setup.sh" ]; then "$repo/setup.sh" here || true; fi
+  say "That's everything. You can close this window."
+}
+main "$@"; exit      # read in full before it starts, because an update replaces this file
