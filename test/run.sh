@@ -94,9 +94,12 @@ echo "Updates"
   "$U" check; ok "nothing new, nothing said" "$? $(wc -l < "$T/state/alerts" | tr -d ' ')" "0 0"
   touch "$O/bin/newtool"; echo "A NEWER RULE" >> "$O/templates/system-CLAUDE.md"; sed -i '' 's/<integer>10</<integer>11</' "$O/setup.sh"; version 9.0.0; sign ours v9.0.0; : > "$T/state/log"
   "$U" check; "$U" check; ok "a new version: told once, with what is new" "$(cat "$T/state/alerts")" 'Version 9.0.0 of your Mighty MacMini setup is out. Better 9.0.0. To get it, say "update my Mini" to Claude.'
+  ok "Claude hears it when a session starts" "$("$U" news | grep -c 'Version 9.0.0 .*Better 9.0.0') $("$U" news | wc -l | tr -d ' ')" "1 1"
+  "$U" told; ok "until it told the owner" "$? $("$U" news)" "0 "; rm "$ST/news-told"
   ok "and nothing is installed by itself" "$(cat "$ST/version") $(ls "$HOME/system/bin" | grep -c newtool)" "5.0.0 0"
   echo mine >> "$M/README.md"; "$U" apply >/dev/null 2>&1; ok "leaves a folder with someone's own changes alone" "$? $(cat "$ST/version") $(tail -1 "$M/README.md")" "1 5.0.0 mine"; git -C "$M" checkout -q README.md
   out="$("$U" apply </dev/null 2>&1)"; ok "updates" "$? $(cat "$ST/version") $(ls "$HOME/system/bin" | grep -c newtool) $(grep -c 'A NEWER RULE' "$HOME/system/CLAUDE.md") $(grep -c '<integer>11<' "$HOME/Library/LaunchAgents/com.mighty.update-check.plist")" "0 9.0.0 1 1 1"; [ $bad = 0 ] || { echo "$out"; tail -20 "$HOME/Library/Logs/mighty-update.log"; }
+  ok "and nothing more to say once it's here" "$("$U" news)" ""
   ok "says what is new, not what was new before" "$(echo "$out" | grep -c 'Better 9') $(echo "$out" | grep -c 'Old news')" "1 0"
   ok "leaves the bridge alone" "$(grep -E 'bootstrap|bootout|kickstart' "$T/state/log" | grep -c mighty.bridge)" 0
   was="$(state)"

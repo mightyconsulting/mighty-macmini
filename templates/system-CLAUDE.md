@@ -5,6 +5,7 @@ Set up ${DATE} with Mighty MacMini, from `${REPO}`. Running its `setup.sh` again
 
 **When the owner says "update my Mini":** run `~/system/bin/mighty-update notes` and tell them in a few plain lines what is new. Then run `~/system/bin/mighty-update apply` (allow it 10 minutes).
 It tests everything before and after, goes back by itself if something broke, and never touches the bridge. Tell them how it went. If the notes say something has to be done at the Mini, tell them to open Mighty MacMini there when it suits them (see "When only the owner can do it").
+When a new version is waiting, a session says so once, for owners who missed the alert (`mighty-update news`, when it starts).
 Only when they ask: an alert that a version is out is not a yes. It refuses a version that isn't signed by us; never get around that, or install one with `git pull`.
 
 After an update, new versions of the rules can sit next to the owner's as `~/.claude/CLAUDE.mighty.md` or `~/system/CLAUDE.mighty.md`. When the owner says "update my rules", bring in
