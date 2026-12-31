@@ -28,4 +28,8 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ $# -gt 0 ] || { echo "op-env: no command given" >&2; exit 64; }
-exec "$OP" run "${args[@]}" -- /usr/bin/env -u OP_SERVICE_ACCOUNT_TOKEN "$@"
+# op gets a home folder of its own; the command gets the real one back. With the 1Password app installed, op
+# looks inside that app's folder at every start, and macOS then asks "op would like to access data from other
+# apps" and holds the job until someone answers. It needs nothing from there: it reads with the token.
+OPHOME="$HOME/.op/cli-home"; mkdir -p -m 700 "$OPHOME"
+HOME="$OPHOME" exec "$OP" run "${args[@]}" -- /usr/bin/env -u OP_SERVICE_ACCOUNT_TOKEN HOME="$HOME" "$@"
