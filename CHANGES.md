@@ -1,5 +1,9 @@
 # What's new
 
+## 1.4.1 (December 31, 2026)
+
+- **The alert about your setup catches more.** It also tells you if something switches all the guards off, or if a project one folder deeper in your code folder brings its own hooks.
+
 ## 1.4.0 (December 31, 2026)
 
 - **A full security check.** We went through the whole setup, looked at how AI tools get attacked, and fixed what we found. Nothing makes this risk-free, but common ways in are harder now.

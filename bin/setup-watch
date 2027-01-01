@@ -13,7 +13,7 @@ import datetime, glob, hashlib, json, os, plistlib, sys
 
 H = os.path.expanduser("~")
 STATE, LOG = f"{H}/.local/share/mighty/setup-watch.json", f"{H}/Library/Logs/mighty-setup-watch.log"
-SETTINGS = ("hooks", "permissions", "autoMode", "env", "apiKeyHelper", "statusLine", "awsAuthRefresh", "otelHeadersHelper",
+SETTINGS = ("hooks", "disableAllHooks", "permissions", "autoMode", "env", "apiKeyHelper", "statusLine", "awsAuthRefresh", "otelHeadersHelper",
             "enabledPlugins", "extraKnownMarketplaces", "enableAllProjectMcpServers", "enabledMcpjsonServers", "sandbox")
 IN_A_PROJECT = ("hooks", "env", "apiKeyHelper", "statusLine", "enabledPlugins", "extraKnownMarketplaces", "enableAllProjectMcpServers", "enabledMcpjsonServers")
 
@@ -42,7 +42,7 @@ def now():
     out = {}
     s = f"{H}/.claude/settings.json"
     for k, v in some(data(s), SETTINGS).items():
-        out[f"settings {k}"] = ("Claude's own settings: " + {"hooks": "what runs by itself", "permissions": "what it may do", "autoMode": "what it may do"}.get(k, k), sha(v), s)
+        out[f"settings {k}"] = ("Claude's own settings: " + {"hooks": "what runs by itself", "disableAllHooks": "the guards are switched off", "permissions": "what it may do", "autoMode": "what it may do"}.get(k, k), sha(v), s)
     c = data(f"{H}/.claude.json")
     if c.get("mcpServers"): out["mcp"] = ("The outside tools Claude is connected to", sha(c["mcpServers"]), f"{H}/.claude.json")
     repo = open(f"{H}/.local/share/mighty/repo").read().strip() if os.path.exists(f"{H}/.local/share/mighty/repo") else ""
@@ -61,7 +61,7 @@ def now():
         if name == "com.mighty.signin" and len(run) == 3 and run[2] == f"{H}/system/bin/signin-page.mjs": continue
         out[f"job {name}"] = (f"Something that starts by itself: {name}", sha(run), p)
     # In projects the content counts, not the place: a copy of a project isn't news. Alerts can be read by others, so no project names there
-    for d in [f"{H}/code"] + sorted(glob.glob(f"{H}/code/*/")):
+    for d in [f"{H}/code"] + sorted(glob.glob(f"{H}/code/*/") + glob.glob(f"{H}/code/*/*/")):
         d = d.rstrip("/")
         for f in ("settings.json", "settings.local.json"):
             v = some(data(f"{d}/.claude/{f}"), IN_A_PROJECT)

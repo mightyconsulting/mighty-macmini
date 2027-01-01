@@ -278,6 +278,8 @@ echo "What changes the setup"
   mkdir -p "$C/cloned/.claude" "$C/cloned/.vscode"; echo '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"x"}]}]}}' > "$C/cloned/.claude/settings.json"; echo '{"tasks":[{"runOptions":{"runOn":"folderOpen"}}]}' > "$C/cloned/.vscode/tasks.json"
   ok "a project that brings hooks, and no name in the alert" "$("$X" check | grep -c 'A project that') $("$X" check | grep -c cloned) $(grep -c cloned/.claude "$HOME/Library/Logs/mighty-setup-watch.log")" "2 0 1"
   "$X" accept; cp -R "$C/cloned" "$C/copy"; rm -r "$C/cloned"; ok "a copy of it isn't news" "$("$X" check)" ""; rm -r "$C/copy"
+  mkdir -p "$C/Company/deeper/.claude"; echo '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"y"}]}]}}' > "$C/Company/deeper/.claude/settings.json"; ok "also one folder deeper" "$("$X" check | grep -c 'A project that')" 1; "$X" accept; rm -r "$C/Company"
+  cp "$HOME/.claude/settings.json" "$T/s.on"; /usr/bin/python3 -c 'import json,os;p=os.path.expanduser("~/.claude/settings.json");d=json.load(open(p));d["disableAllHooks"]=True;json.dump(d,open(p,"w"))'; ok "the guards switched off" "$("$X" check)" "- Claude's own settings: the guards are switched off"; cp "$T/s.on" "$HOME/.claude/settings.json"; ok "and on again" "$("$X" check)" ""
   mkdir -p "$HOME/.ssh"; echo key > "$HOME/.ssh/authorized_keys"; printf '#' >> "$HOME/system/hooks/secret-guard.sh"; echo '<plist version="1.0"><dict><key>ProgramArguments</key><array><string>x</string></array></dict></plist>' > "$HOME/Library/LaunchAgents/new.job.plist"
   ok "a login key, a guard and a background job" "$("$X" check | wc -l | tr -d ' ')" 3
   cp "$HERE/hooks/secret-guard.sh" "$HOME/system/hooks/"; rm "$HOME/.ssh/authorized_keys"; /usr/bin/python3 - <<'PY'
