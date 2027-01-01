@@ -80,7 +80,7 @@ the item's name. You use it from there. The one exception is the key that connec
    - **Email:** they make an app password (Google: https://myaccount.google.com/apppasswords, which needs 2-Step Verification; iCloud: https://account.apple.com). They save it in the Mini's vault
      as a Login item called "Email alerts", with the email address as the username. Then you run `~/system/bin/alerts-set email "Email alerts"`. Some work accounts don't allow app passwords.
    - **Phone app (ntfy):** needs no key, so it also works before 1Password is connected. They install it (https://ntfy.sh). Make a long random topic name, put `NTFY_TOPIC=<it>` in `~/system/notify.conf`,
-     give it to them to subscribe to, and send a test with `~/system/bin/notify`. Say plainly that anyone with that name can read the alerts.
+     give it to them to subscribe to, and send a test with `~/system/bin/notify`. Say plainly that anyone with that name can read the alerts, and send fake ones: an alert never asks for a password or a code.
    - They want Slack or email and 1Password isn't connected yet? Say that comes first, and return to it after. Don't offer pasting the key. (`alerts-set` can take one that way, only for someone who wants no password manager.)
 
    Go on only once they say the test arrived.

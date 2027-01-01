@@ -1,0 +1,103 @@
+#!/usr/bin/python3
+"""Notices when something changes what Claude may do on this Mini, or adds something that starts by itself.
+
+Bad packages and bad repos that go after AI tools do the same few things: a hook in a .claude folder, a task that runs when a
+folder opens, a new background job, a line in a shell file. The watchdog runs this every 5 minutes and tells the owner once.
+
+  setup-watch check     what changed since the last time it was accepted, in words for the owner. Nothing changed: says nothing
+  setup-watch accept    everything is as it should be now. setup.sh and an update do this after their own changes
+  setup-watch log       every change it saw, with the files
+
+It never undoes anything. A program that knows about it can get around it, because it runs as the same person."""
+import datetime, glob, hashlib, json, os, plistlib, sys
+
+H = os.path.expanduser("~")
+STATE, LOG = f"{H}/.local/share/mighty/setup-watch.json", f"{H}/Library/Logs/mighty-setup-watch.log"
+SETTINGS = ("hooks", "permissions", "autoMode", "env", "apiKeyHelper", "statusLine", "awsAuthRefresh", "otelHeadersHelper",
+            "enabledPlugins", "extraKnownMarketplaces", "enableAllProjectMcpServers", "enabledMcpjsonServers", "sandbox")
+IN_A_PROJECT = ("hooks", "env", "apiKeyHelper", "statusLine", "enabledPlugins", "extraKnownMarketplaces", "enableAllProjectMcpServers", "enabledMcpjsonServers")
+
+
+def sha(x):
+    return hashlib.sha256(x if isinstance(x, bytes) else json.dumps(x, sort_keys=True).encode()).hexdigest()[:20]
+
+
+def whole(path):
+    try: return sha(open(path, "rb").read())
+    except OSError: return ""
+
+
+def data(path):
+    try: d = json.load(open(path, errors="ignore"))
+    except (OSError, ValueError): return {}
+    return d if isinstance(d, dict) else {}
+
+
+def some(d, keys):
+    return {k: d[k] for k in keys if d.get(k)}
+
+
+def now():
+    "name -> (words for the owner, fingerprint, where it is)"
+    out = {}
+    s = f"{H}/.claude/settings.json"
+    for k, v in some(data(s), SETTINGS).items():
+        out[f"settings {k}"] = ("Claude's own settings: " + {"hooks": "what runs by itself", "permissions": "what it may do", "autoMode": "what it may do"}.get(k, k), sha(v), s)
+    c = data(f"{H}/.claude.json")
+    if c.get("mcpServers"): out["mcp"] = ("The outside tools Claude is connected to", sha(c["mcpServers"]), f"{H}/.claude.json")
+    repo = open(f"{H}/.local/share/mighty/repo").read().strip() if os.path.exists(f"{H}/.local/share/mighty/repo") else ""
+    for d in ("hooks", "bin"):      # only the ones this setup brought: the owner's own scripts change all the time
+        for f in sorted(os.listdir(f"{repo}/{d}")) if repo and os.path.isdir(f"{repo}/{d}") else []:
+            p = f"{H}/system/{d}/{f}"
+            if os.path.exists(p) or d == "hooks": out[f"{d} {f}"] = ("The guards and scripts of this setup", whole(p), p)
+    for f, words in ((".ssh/authorized_keys", "Who can log in to this Mini over the network"), (".local/share/mighty/signers", "Whose updates this Mini accepts"), (".gitconfig", "Git's settings"),
+                     (".zshrc", "What runs when a terminal opens"), (".zprofile", "What runs when a terminal opens"), (".zshenv", "What runs when a terminal opens")):
+        out[f] = (words, whole(f"{H}/{f}"), f"{H}/{f}")
+    for p in glob.glob(f"{H}/Library/LaunchAgents/*.plist"):
+        try: d = plistlib.load(open(p, "rb")); run = [d.get("Program", "")] + list(d.get("ProgramArguments") or [])
+        except Exception: d, run = {}, [whole(p)]
+        name = os.path.basename(p)[:-6]
+        if name == "com.mighty.bridge" and run == ["", f"{H}/Applications/Claude Bridge.app/Contents/MacOS/claude-bridge"]: continue
+        if name == "com.mighty.signin" and len(run) == 3 and run[2] == f"{H}/system/bin/signin-page.mjs": continue
+        out[f"job {name}"] = (f"Something that starts by itself: {name}", sha(run), p)
+    # In projects the content counts, not the place: a copy of a project isn't news. Alerts can be read by others, so no project names there
+    for d in [f"{H}/code"] + sorted(glob.glob(f"{H}/code/*/")):
+        d = d.rstrip("/")
+        for f in ("settings.json", "settings.local.json"):
+            v = some(data(f"{d}/.claude/{f}"), IN_A_PROJECT)
+            if v: out[f"project {sha(v)}"] = ("A project that brings its own Claude hooks or settings", "", f"{d}/.claude/{f}")
+        v = data(f"{d}/.mcp.json").get("mcpServers")
+        if v: out[f"project {sha(v)}"] = ("A project that brings its own outside tools for Claude", "", f"{d}/.mcp.json")
+        try: t = open(f"{d}/.vscode/tasks.json", errors="ignore").read()
+        except OSError: t = ""
+        if "folderOpen" in t: out[f"project {sha(t.encode())}"] = ("A project that runs something when you open it in an editor", "", f"{d}/.vscode/tasks.json")
+    return out
+
+
+def save(cur, known):
+    "projects stay known after they are gone, so one that comes back isn't news"
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    d = {k: "" for k in known if k.startswith("project ")}; d.update({k: v[1] for k, v in cur.items()})
+    with open(STATE + ".new", "w") as f: json.dump(d, f, indent=1)
+    os.chmod(STATE + ".new", 0o600); os.replace(STATE + ".new", STATE)
+
+
+def main(what):
+    if what == "log":
+        print(open(LOG).read() if os.path.exists(LOG) else "Nothing changed yet."); return
+    if what not in ("check", "accept"): print(__doc__); sys.exit(64)
+    cur, known = now(), data(STATE)
+    if what == "accept" or not known: save(cur, known); return
+    news = [(k, *v) for k, v in cur.items() if known.get(k, None if k.startswith(("project ", "job ")) or v[1] else "") != v[1]]
+    news += [(k, "Claude's own settings: a part was taken out", "", f"{H}/.claude/settings.json") for k in known if k.startswith("settings ") and k not in cur]
+    if not news: return
+    seen = f"{STATE}.logged"; mark = sha(sorted(n[0] + n[2] for n in news))
+    if not os.path.exists(seen) or open(seen).read() != mark:      # until the alert gets through, this runs again and again
+        os.makedirs(os.path.dirname(LOG), exist_ok=True)
+        with open(LOG, "a") as f:
+            for k, words, _, where in news: f.write(f"{datetime.datetime.now():%Y-%m-%d %H:%M} {words}: {where}\n")
+        open(seen, "w").write(mark)
+    print("\n".join(sorted({"- " + n[1] for n in news})))
+
+
+main(sys.argv[1] if len(sys.argv) > 1 else "")

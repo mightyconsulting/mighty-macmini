@@ -19,7 +19,8 @@ repo() { git -C "$REPO" "$@"; }
 
 newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$1" ]; }      # is $1 newer than $2?
 signed() {      # signed by us, and really the version it says it is (an old version can't be passed off as a new one)
-  repo -c gpg.format=ssh -c gpg.ssh.program=/usr/bin/ssh-keygen -c gpg.ssh.allowedSignersFile="$STATE/signers" verify-tag "refs/mighty/$1" >/dev/null 2>&1 || return 1
+  repo cat-file tag "refs/mighty/$1" 2>/dev/null | grep -q '^-----BEGIN SSH SIGNATURE-----$' || return 1      # git would also try other kinds of signature, with other programs
+  repo -c gpg.format=ssh -c gpg.program=/usr/bin/false -c gpg.openpgp.program=/usr/bin/false -c gpg.x509.program=/usr/bin/false -c gpg.ssh.program=/usr/bin/ssh-keygen -c gpg.ssh.allowedSignersFile="$STATE/signers" verify-tag "refs/mighty/$1" >/dev/null 2>&1 || return 1
   [ "$(repo cat-file tag "refs/mighty/$1" | sed -n '/^$/q; s/^tag //p')" = "$1" ] && [ "v$(repo show "refs/mighty/$1^{commit}:VERSION" 2>/dev/null)" = "$1" ]; }
 look() {      # sets NEW to the newest version we signed, or to nothing
   NEW=""; UNSIGNED=""; local v
@@ -37,7 +38,7 @@ person() { [ -t 0 ] && [ -z "${CLAUDECODE:-}" ]; }
 # ---- the way back: everything an update can change, copied before it starts
 KEEP="system/bin system/hooks system/.templates system/CLAUDE.md system/CLAUDE.mighty.md system/project-CLAUDE.md system/notify.conf system/setup-choice system/signin-url
 .claude/settings.json .claude/CLAUDE.md .claude/CLAUDE.mighty.md .claude/skills/scope code/CLAUDE.md .zprofile .zshrc
-.local/bin/gh .local/bin/op .local/node/current .local/share/mighty/repo .local/share/mighty/version .local/share/mighty/signers"
+.local/bin/gh .local/bin/op .local/node/current .local/share/mighty/repo .local/share/mighty/version .local/share/mighty/signers .local/share/mighty/setup-watch.json"
 there() { [ -e "$1" ] || [ -L "$1" ]; }
 ours() { ls "$1" 2>/dev/null | grep -E '^com\.mighty\..*\.plist$' | grep -v '^com\.mighty\.bridge\.plist$'; }      # never the bridge
 keep() {
@@ -60,6 +61,7 @@ back() {
     elif ! cmp -s "$SNAP/agents/$p" "$AGENTS/$p"; then cp -p "$SNAP/agents/$p" "$AGENTS/$p"; launchctl bootout "$DOMAIN/${p%.plist}" 2>/dev/null; launchctl bootstrap "$DOMAIN" "$AGENTS/$p" || bad=1; fi; done
   [ ! -f "$AGENTS/com.mighty.signin.plist" ] || launchctl kickstart -k "$DOMAIN/com.mighty.signin" 2>/dev/null      # the page runs the old version again
   repo reset -q --keep "$(cat "$SNAP/commit")" || bad=1
+  "$HOME/system/bin/setup-watch" accept 2>/dev/null
   [ $bad = 0 ] && rm -f "$STATE/going"; return $bad; }
 
 problems() { local out; out="$("$REPO/setup.sh" check </dev/null 2>&1)"; printf '%s\n' "$out" >> "$LOG"      # what doesn't work right now, one line each

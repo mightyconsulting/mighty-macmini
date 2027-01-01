@@ -30,6 +30,7 @@ what is new, keep what they changed or added, tell them what changed, and remove
 
 - **Before it does** (the watchdog warns 3 days ahead): run `~/system/bin/renew-login.sh start`, send the owner the link, and when they paste the
   code back run `~/system/bin/renew-login.sh code '<code>'`. No restart. That code works once, so it is fine in the chat.
+  It has to be the same Claude account as before: with another one, the Mini signs out again and alerts the owner. They change accounts in Mighty MacMini, at the Mini.
 - **After it did,** no session can start. The owner renews it on the sign-in page, or opens Mighty MacMini at the Mini or over Screen Sharing.
 - **The sign-in page** lets the owner do it from their phone, without a session. It needs Tailscale on the Mini and the phone, turns itself on once that is there, and
   only opens for the owner's own Tailscale account. The alert has the link, so they don't have to save it. `~/system/bin/signin-page on` turns it on now and says what is missing; `off` keeps it off; `status`.
@@ -51,7 +52,7 @@ what is new, keep what they changed or added, tell them what changed, and remove
 
 | Job | When | What |
 |---|---|---|
-| `com.mighty.watchdog` | every 5 minutes | Tells the owner when the bridge is down or the sign-in is about to run out. Never restarts anything. |
+| `com.mighty.watchdog` | every 5 minutes | Tells the owner when the bridge is down, the sign-in is about to run out, or something changed the setup (see below). Never restarts anything. |
 | `com.mighty.backup` | every hour | Copies the rules, settings, Claude's memory and `~/system` to the private GitHub repo `mighty-backup`. Projects have their own repos. |
 | `com.mighty.worktree-sweeper` | nightly, 3:17 | Removes leftover worktrees whose work is already in main. Anything else is only listed, in `~/system/worktree-report.md`, with the `leftover/` branches older than 30 days. |
 | `com.mighty.log-rotate` | every hour | Keeps the bridge's logs from filling the disk. |
@@ -59,6 +60,14 @@ what is new, keep what they changed or added, tell them what changed, and remove
 
 Alerts go through `~/system/bin/notify`, to every place that is set up. Slack and email: the owner saves the key in the Mini's 1Password vault, and Claude runs
 `~/system/bin/alerts-set slack|email "<item>"`. The ntfy app: `NTFY_TOPIC` in `~/system/notify.conf`.
+
+## "What changed in my setup?"
+
+The watchdog alerts once when Claude's settings, the guards, the shell files, who can log in, or what starts by itself changed, or when a project brings its own hooks. Bad packages and repos do exactly that.
+`~/system/bin/setup-watch log` says which files, and when. Look at each one without running it, find out what made it (git log, file dates, what sessions did then), and tell the owner plainly: on purpose, or not.
+If nobody can explain it, say so, leave everything as it is, and ask the owner before you take it out. If a key could have been read, they should replace it.
+
+npm waits 3 days before it takes a brand new version of a package (`min-release-age` in `~/.npmrc`), because bad ones are usually found sooner. If a fix is needed today, ask the owner, then add `--min-release-age=0` to that one command.
 
 ## When only the owner can do it
 

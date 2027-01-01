@@ -29,19 +29,27 @@ case "$tool" in
     cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null)
     [ -z "$cmd" ] && exit 0
 
-    # Any launchctl verb that changes the bridge, or the restart script (which is for a person in Terminal).
-    if printf '%s' "$cmd" | grep -Eq "launchctl[[:space:]]+(bootout|bootstrap|kickstart|kill|load|unload|remove|stop|start|enable|disable)[^|;&]*${BRIDGE}|restart-bridge\.sh|bridge-app[\"']?[[:space:]]+(on|off)([^a-z]|$)"; then
-      deny "Blocked: launchctl targeting the remote-control bridge kills the live session (this one). Other launchctl service management is allowed -- just not com.mighty.bridge."
+    # Any launchctl verb that changes the bridge, or a script that does (those are for a person in Terminal).
+    if printf '%s' "$cmd" | grep -Eq "launchctl[[:space:]]+(bootout|bootstrap|kickstart|kill|load|unload|remove|stop|start|enable|disable)[^|;&]*${BRIDGE}|restart-bridge\.sh|bridge-app[\"']?[[:space:]]+(on|off)([^a-z]|$)|setup\.sh[\"']?[[:space:]]+remove"; then
+      deny "Blocked: this takes the remote-control bridge down and kills the live session (this one). Other launchctl service management is allowed -- just not com.mighty.bridge."
     fi
 
     # Domain-wide launchctl verbs take the bridge down as collateral damage.
-    if printf '%s' "$cmd" | grep -Eq 'launchctl[[:space:]]+(bootout|kickstart|unload|remove)[[:space:]]+(gui|user|system)/[0-9]+[[:space:]]*($|[|;&>])'; then
+    if printf '%s' "$cmd" | grep -Eq 'launchctl[[:space:]]+(bootout|kickstart|unload|remove|disable)([[:space:]]+-[a-z]+)*[[:space:]]+["'\'']?(gui|user|login|system)/([0-9]+|\$\(id -u\)|`id -u`|\$\{?E?UID\}?)/?["'\'']?[[:space:]]*($|[|;&>)])'; then
       deny "Blocked: a domain-wide launchctl verb (bootout/kickstart on a whole gui/<uid> or user/<uid> domain) takes the remote-control bridge down with everything else, killing this session. Target a specific non-bridge service instead."
     fi
 
-    # kill / pkill aimed at the bridge by name.
-    if printf '%s' "$cmd" | grep -Eq "(pkill|killall)[^|;&]*(remote-control|${BRIDGE})"; then
+    # kill / pkill aimed at the bridge by name. A sign-in that waits (claude auth login) is not the bridge.
+    named=$(printf '%s' "$cmd" | sed 's/claude auth login//g')
+    if printf '%s' "$named" | grep -Eiq "((pkill|killall)|\bkill\b[^;&]*\b(pgrep|ps)\b)[^;&]*(remote-control|${BRIDGE}|claude[- ]bridge|[[:space:]\"'/]claude[\"']?([[:space:])|]|$))"; then
       deny "Blocked: killing the remote-control bridge process ends this session. Bridge restarts happen only from a hands-on terminal at the Mini."
+    fi
+    # ...or by its number.
+    if printf '%s' "$cmd" | grep -Eq '\bkill\b[^|;&]*[0-9]'; then
+      pid=$(launchctl list 2>/dev/null | awk '$3=="com.mighty.bridge" && $1!="-" {print $1}')
+      if [ -n "$pid" ] && printf '%s' "$cmd" | grep -Eq "\bkill\b[^|;&]*[[:space:]]-?${pid}([^0-9]|$)"; then
+        deny "Blocked: process $pid is the remote-control bridge. Killing it ends every session, this one included."
+      fi
     fi
 
     # Editing the plists via a shell redirect / sed -i / tee / rm.

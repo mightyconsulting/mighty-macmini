@@ -21,7 +21,7 @@ main() {
   if [ "$left" -le 72 ]; then
     say "Your Claude sign-in"; if [ "$left" -le 0 ]; then echo "It ran out."; else echo "It runs out in $left hours."; fi
     echo "Your browser opens. Approve it there."
-    if claude auth login; then [ "$left" -gt 0 ] || restart=1; else echo "That didn't work. Open Mighty MacMini again to try once more."; exit 1; fi
+    if claude auth login; then "$B/renew-login.sh" owner; [ "$left" -gt 0 ] || restart=1; else echo "That didn't work. Open Mighty MacMini again to try once more."; exit 1; fi
   else echo "Your Claude sign-in is good."; fi
 
   if [ -f "$P" ] && ! from_app; then

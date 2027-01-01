@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Watches the bridge (the always-on `claude remote-control`). It only looks and tells; it never restarts anything.
+# It also tells the owner when something changed what Claude may do here (setup-watch).
 # The one thing it does: once Tailscale is on the Mini, it turns on the sign-in page (signin-page auto), so its alert can have the link.
 #
 #   ~/system/bin/watchdog.sh          check now, print
@@ -150,6 +151,14 @@ for f in "$ST"/sent_*; do
   case "$active_keys" in *" $key "*) continue ;; esac
   send "Resolved: $key" "The \"$key\" condition on the Mini's bridge has cleared." && rm -f "$f"
 done
+
+# ── Did something change what Claude may do here, or start running by itself? Told once, then it counts as known.
+changed="$("$HOME/system/bin/setup-watch" check 2>>"$LOG")"
+if [ -n "$changed" ]; then
+  infos+=("setup changed: $(printf '%s' "$changed" | tr '\n' ' ')")
+  send "Something changed in your Mini's setup" "$changed
+If you or Claude did this on purpose, there's nothing to do. If you don't know what it is, ask Claude: \"what changed in my setup?\"" && [ "$DRY" != 1 ] && "$HOME/system/bin/setup-watch" accept
+fi
 
 if [ $QUIET = 1 ] && [ "$DRY" != 1 ] && [ -z "$page" ]; then "$HOME/system/bin/signin-page" auto >/dev/null 2>>"$LOG"; fi
 

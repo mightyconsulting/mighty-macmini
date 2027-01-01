@@ -1,5 +1,15 @@
 # What's new
 
+## 1.4.0 (December 31, 2026)
+
+- **A full security check.** We went through the whole setup, looked at how AI tools get attacked, and fixed what we found. Nothing makes this risk-free, but common ways in are harder now.
+  - Claude has clear rules for when a web page, an email or someone else's code tries to give it instructions: that is information, and only you decide.
+  - Some rules that keep Claude away from passwords and keys only worked in some folders. Now they work everywhere, and the guards, the backup and the check before a project goes to GitHub know many more kinds of keys.
+  - Only the Claude account you set up with can renew the sign-in. With any other one, your MacMini signs out again and tells you.
+  - New versions of code packages wait 3 days, because bad ones are usually found sooner.
+- **An alert when something changes your setup.** You hear about it if Claude's settings change, or if something new starts by itself on your MacMini.
+- **Claude tells you when an update is waiting.** Once, at the start of a session, in case you missed the alert.
+
 ## 1.3.0 (December 31, 2026)
 
 - **Renewing your sign-in is one tap away.** If you have Tailscale, the page for it now turns itself on, and the alert has the link. There's nothing to save.

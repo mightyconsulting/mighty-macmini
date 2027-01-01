@@ -7,7 +7,7 @@ if [ "${1:-}" = "fields" ]; then
   set -- __fields "${2:?usage: op-sa fields <item>}"
 fi
 case " $* " in *" read "*|*"--reveal"*|*" inject "*|*" run "*) echo "op-sa: refused (would print secret values; use op-env)" >&2; exit 77 ;; esac
-[ "${1:-}" = "item" ] && [ "${2:-}" = "get" ] && { echo "op-sa: refused (item get; use op-items for titles)" >&2; exit 77; }
+case " $* " in *" item get "*|*" item "*" get "*|*" items get "*|*" document "*" get "*|*" document get "*) [ "${1:-}" = __fields ] || { echo "op-sa: refused (item get; use op-items for titles, op-sa fields for the names in one)" >&2; exit 77; } ;; esac
 TOKFILE="$HOME/.op/service-account.env"
 OP="$(for c in "$HOME/.local/bin/op" /opt/homebrew/bin/op; do [ -x "$c" ] && { echo "$c"; break; }; done)"
 OP_SERVICE_ACCOUNT_TOKEN="$(sed -n 's/^OP_SERVICE_ACCOUNT_TOKEN=//p' "$TOKFILE")"

@@ -59,12 +59,13 @@ export function signin({ owner, home, script }) {
   const status = async () => { const until = (await run(['status'], 15000)).out.match(/login expires: +(.+)/)?.[1]?.trim(); return { until: until && until !== 'unreadable' ? until : null, link: waiting() }; };
   const one = (work) => busy ? { code: 409, body: { error: 'One moment, still working on the last one.' } } : (busy = work().finally(() => { busy = null; }));
   const start = async () => { link = null; const url = (await run(['start'])).out.match(LINK)?.[0]; if (!url) return { code: 502, body: { error: "Claude didn't give a link. Try again." } }; link = { url, until: Date.now() + HALF_HOUR }; return { code: 200, body: { link: url } }; };
-  const finish = async (code) => { if (!waiting()) return { code: 410, body: { error: 'That link ran out. Start again.', again: true } }; const r = await run(['code', code]); link = null; return /✓ Renewed/.test(r.out) ? { code: 200, body: { done: true, ...await status() } } : { code: 422, body: { error: "That code didn't work. Your old sign-in still counts. Start again.", again: true } }; };
+  const finish = async (code) => { if (!waiting()) return { code: 410, body: { error: 'That link ran out. Start again.', again: true } }; const r = await run(['code', code]); link = null; if (/different Claude account/.test(r.out)) return { code: 403, body: { error: 'That is a different Claude account, so your Mini signed out again. Open Mighty MacMini there to sign in.', again: true } }; return /✓ Renewed/.test(r.out) ? { code: 200, body: { done: true, ...await status() } } : { code: 422, body: { error: "That code didn't work. Your old sign-in still counts. Start again.", again: true } }; };
   return http.createServer(async (req, res) => {
     const send = (code, body, type = 'application/json') => { res.writeHead(code, { ...HEAD, 'content-type': type }); res.end(type === 'application/json' ? JSON.stringify(body) : body); };
     try {
       if (req.headers['tailscale-user-login'] !== owner || req.headers.host !== host) return send(403, 'This is private.', 'text/plain');
       const at = req.url.split('?')[0].replace(/^\/signin(?=\/|$)/, '') || '/';      // Tailscale takes /signin off, but don't count on it
+      if (at.startsWith('/api/') && !['same-origin', undefined].includes(req.headers['sec-fetch-site'])) return send(403, { error: 'Not allowed.' });      // only this page itself asks
       if (req.method === 'GET') { if (at === '/api/status') return send(200, await status()); const f = FILES[at]; return f ? send(200, ...f) : send(404, 'Nothing here', 'text/plain'); }
       if (req.method !== 'POST' || req.headers.origin !== new URL(home).origin || req.headers['content-type'] !== 'application/json') return send(403, { error: 'Not allowed.' });
       let raw = ''; for await (const d of req) { raw += d; if (raw.length > 4000) return send(413, { error: 'Too long.' }); }

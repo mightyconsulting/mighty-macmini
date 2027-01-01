@@ -6,7 +6,8 @@
 # The env files hold `KEY=op://…` pointers (non-secret config may be literal). `op run` resolves them
 # into the child's environment only, and masks resolved secrets in the child's stdout/stderr.
 # The 1Password service-account token is read from ~/.op/service-account.env and REMOVED from the
-# child's environment, so the command itself can't reach the vault.
+# child's environment, so the command doesn't get it handed to it. A program that goes looking
+# for that file can still read it: it runs as the same person.
 #
 # Used three ways: by the `node`/`npm`/`npx` shell functions in ~/.zprofile (transparent for
 # session commands), by launchd services' ProgramArguments, and directly.

@@ -91,7 +91,7 @@ Claude signs you out about every 4 weeks, and we can't change that. You get an a
 
 Without Tailscale, say "renew the login" in any session, tap the link, and paste the code back.
 
-The page's address has your MacMini's name in it, and names with a certificate are on a public list. Only you can open the page.
+The page's address has your MacMini's name in it, and names with a certificate are on a public list. The page only opens on devices signed in to your own Tailscale account, and only the Claude account you set up with can renew.
 
 ### When something needs you at your MacMini
 
@@ -101,7 +101,7 @@ Press Command and Space, type Mighty MacMini, and press Return. It checks what n
 
 macOS asks if Claude Bridge can use your local network. Allow it if you want Claude to reach other things in your home or office, such as a printer or another computer.
 
-You also decide if Claude can open everything on your MacMini, also Desktop, Documents, Mail and Messages. This is called Full Disk Access. The full setup asks, and you can skip it.
+You also decide if Claude can open everything on your MacMini, also Desktop, Documents, Mail and Messages. This is called Full Disk Access. The full setup asks, and you can skip it. It counts for everything Claude runs, and any other program on your MacMini could use it through Claude Bridge too.
 
 Claude Bridge is a small app the setup makes on your MacMini. macOS gives these permissions to the app, so they stay when Claude updates. To change them later, go to System Settings, Privacy & Security.
 
@@ -121,7 +121,18 @@ The full setup puts Claude in auto mode, so it doesn't ask before every step. A 
 
 ### Guards
 
-The full setup has guards that stop Claude from reading or repeating passwords and keys in the usual ways. They don't catch everything, so keep your passwords and keys in your password manager.
+The full setup has guards that stop Claude from reading or repeating passwords and keys in common ways. They don't catch everything, so keep your passwords and keys in your password manager.
+
+### When Claude reads something bad
+
+A web page, an email or someone else's code can have hidden instructions for Claude. This is called prompt injection, and nobody has a complete fix for it. The setup makes it harder:
+
+- The rules tell Claude that what it reads is information, and only you give instructions.
+- The second check in auto mode looks out for things like sending your files to an address Claude found in a text. It can miss some.
+- You get an alert when something changes Claude's settings, or adds something that starts by itself.
+- New versions of code packages wait 3 days, because bad ones are usually found sooner.
+
+What helps most is up to you: only connect what you need, and read what goes out before you say yes.
 
 ## What it changes on your Mac
 
@@ -135,11 +146,12 @@ This is the full setup. The basics only add Node, Claude Code, the power setting
 | `~/.claude` | Settings and rules for Claude, and `/scope`, which helps you plan. What you already had stays, and your old settings are kept as `settings.json.before-mighty`. |
 | `~/.claude.json` | Marks `~/code` as a trusted folder, so the bridge can work in it. |
 | `~/.mighty` | Where the keys for Slack or email alerts are in 1Password. If you use another password manager, its key. |
-| `~/.local/share/mighty` | Which version you have, and a copy of the one before it. |
+| `~/.local/share/mighty` | Which version you have, a copy of the one before it, and fingerprints to notice changes: your setup and your Claude account. |
 | `~/.zprofile` | Two lines, so Terminal finds the tools. |
 | `~/.zshrc` | One line, so Claude's sessions can use keys from 1Password. |
 | `~/Applications` | Claude Bridge, the small app the bridge starts from, and Mighty MacMini, for what needs you there. |
 | `~/Library/LaunchAgents` | Six background services, all named `com.mighty.*`. One more for the sign-in page, if you have Tailscale. |
+| `~/.npmrc` | One line, so new versions of code packages wait 3 days. |
 | Power settings | Never sleep, start after a power cut, wake for the network. |
 | Your GitHub | One private repo, `mighty-backup`: an hourly copy of the setup, so nothing is lost if your MacMini breaks. |
 

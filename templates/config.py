@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 """Puts the settings and the two CLAUDE.md files in place, on top of whatever is already there. Run by ../setup.sh.
 
-Your own settings win: this adds what is missing and never removes anything. The first time, your settings.json is kept as
+Your own settings win: this adds what is missing and never removes anything of yours. Only our own old lines, in RETIRED, make place for the new ones. The first time, your settings.json is kept as
 settings.json.before-mighty. A CLAUDE.md you already have is left alone, and ours goes next to it for Claude to merge.
 After an update: rules nobody changed are replaced, otherwise the new ones go next to them. ~/system/.templates remembers the last version."""
 import datetime, json, os, re, shutil, sys
@@ -33,6 +33,20 @@ def merge(old, new):
     return old
 
 
+# Lines from earlier versions that would undo a newer, stricter one. Removed only when they are still word for word ours.
+RETIRED = {("autoMode", "allow"): [
+    "Routine local work: git (branch, add, commit, merge, rebase, worktrees, deleting merged branches), gh (pull requests), npm install and run, node and npx scripts, and creating, editing and reading files within ~/code and ~/system.",
+    "Managing local launchd services, except the bridge (see hard_deny)."]}
+
+
+def retire(d):
+    for path, lines in RETIRED.items():
+        at = d
+        for k in path[:-1]: at = at.get(k) if isinstance(at, dict) else None
+        if isinstance(at, dict) and isinstance(at.get(path[-1]), list): at[path[-1]] = [x for x in at[path[-1]] if x not in lines]
+    return d
+
+
 def trust():  # the bridge only serves a folder you have said you trust
     p = f"{H}/.claude.json"
     d = json.load(open(p)) if os.path.exists(p) else {}
@@ -55,7 +69,9 @@ if not os.path.exists(f"{H}/system/project-CLAUDE.md"): put(f"{H}/system/project
 p = f"{H}/.claude/settings.json"
 had = json.load(open(p)) if os.path.exists(p) else {}
 if had and not os.path.exists(p + ".before-mighty"): shutil.copy2(p, p + ".before-mighty")
-put(p, json.dumps(merge(had, json.loads(fill("settings.json"))), indent=2) + "\n")
+new = json.loads(fill("settings.json"))
+if had.get("permissions", {}).get("defaultMode") == "bypassPermissions": del new["permissions"]["disableBypassPermissionsMode"]  # they chose it
+put(p, json.dumps(merge(retire(had), new), indent=2) + "\n")
 
 for name, path in (("CLAUDE.md", f"{H}/.claude/CLAUDE.md"), ("system-CLAUDE.md", f"{H}/system/CLAUDE.md")):
     raw, last = open(f"{HERE}/{name}").read(), f"{H}/system/.templates/{name}.raw"

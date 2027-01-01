@@ -47,6 +47,7 @@ APP="$HOME/Applications/Claude Bridge.app"
 ok "the bridge starts from its own app, signed for this Mini" "$(codesign --verify --strict "$APP" && /usr/libexec/PlistBuddy -c 'Print :ProgramArguments:0' "$HOME/Library/LaunchAgents/com.mighty.bridge.plist")" "$APP/Contents/MacOS/claude-bridge"
 ok "the app does nothing for anyone but launchd" "$("$APP/Contents/MacOS/claude-bridge" 2>&1 | grep -c -E 'only the bridge|not at')" 1
 made="$(codesign -dvvv "$APP" 2>&1 | grep '^CDHash')"
+ok "new packages wait 3 days, and the line is there once" "$(PATH="$HOME/.local/bin:$PATH" npm config get min-release-age)" 3
 ok "six services" "$(ls "$HOME/Library/LaunchAgents" | wc -l | tr -d ' ')" 6
 ok "the backup arrived" "$(git -C "$T/remote.git" ls-tree -r --name-only main 2>/dev/null | grep -c -E '^(claude/settings.json|system/CLAUDE.md|system/hooks/secret-guard.sh|system/bin/notify)$')" 4
 ok "the 1Password helper loads in both kinds of shell" "$(grep -c op-shell.zsh "$HOME/.zprofile" "$HOME/.zshrc" | sed 's/.*://' | tr '\n' ' ')" "1 1 "
@@ -255,7 +256,47 @@ printf '%s\n' "$odd" | "$L" MADE_UP >/dev/null; ok "keep-key saves it, and it lo
 echo second | "$L" MADE_UP >/dev/null; ok "a new one replaces it, for the owner only" "$(grep -c MADE_UP "$V") $(. "$V"; echo "$MADE_UP") $(stat -f %Lp "$V")" "1 second 600"
 echo x | "$L" 'bad name' >/dev/null 2>&1; ok "refuses a bad name" "$?" 64
 
+echo "What changes the setup"
+(
+  bad=0; X="$HOME/system/bin/setup-watch"; C="$HOME/code"; "$X" accept; ok "nothing changed, nothing said" "$("$X" check)" ""
+  mkdir -p "$C/cloned/.claude" "$C/cloned/.vscode"; echo '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"x"}]}]}}' > "$C/cloned/.claude/settings.json"; echo '{"tasks":[{"runOptions":{"runOn":"folderOpen"}}]}' > "$C/cloned/.vscode/tasks.json"
+  ok "a project that brings hooks, and no name in the alert" "$("$X" check | grep -c 'A project that') $("$X" check | grep -c cloned) $(grep -c cloned/.claude "$HOME/Library/Logs/mighty-setup-watch.log")" "2 0 1"
+  "$X" accept; cp -R "$C/cloned" "$C/copy"; rm -r "$C/cloned"; ok "a copy of it isn't news" "$("$X" check)" ""; rm -r "$C/copy"
+  mkdir -p "$HOME/.ssh"; echo key > "$HOME/.ssh/authorized_keys"; printf '#' >> "$HOME/system/hooks/secret-guard.sh"; echo '<plist version="1.0"><dict><key>ProgramArguments</key><array><string>x</string></array></dict></plist>' > "$HOME/Library/LaunchAgents/new.job.plist"
+  ok "a login key, a guard and a background job" "$("$X" check | wc -l | tr -d ' ')" 3
+  cp "$HERE/hooks/secret-guard.sh" "$HOME/system/hooks/"; rm "$HOME/.ssh/authorized_keys"; /usr/bin/python3 - <<'PY'
+import json,os
+p=os.path.expanduser("~/.claude/settings.json"); d=json.load(open(p)); d["permissions"]["deny"]=[]; json.dump(d,open(p,"w"))
+PY
+  fake osascript 'echo "${@: -1}" >> '"$T/state/changed"; rm -f "$T/state/changed"; ok "the alert" "$(WATCHDOG_STATE_DIR="$T/w6" bash "$HOME/system/bin/watchdog.sh" | grep -c 'what changed in my setup') $([ -e "$T/state/changed" ] && echo sent)" "1 "
+  for i in 1 2; do WATCHDOG_DRY_RUN= WATCHDOG_STATE_DIR="$T/w7" bash "$HOME/system/bin/watchdog.sh" --quiet; done; ok "is sent once" "$(grep -c 'what it may do' "$T/state/changed")" 1
+  rm "$HOME/Library/LaunchAgents/new.job.plist"; bash "$HERE/setup.sh" files </dev/null >/dev/null 2>&1; ok "setup.sh puts the rules back, and that is no news" "$(j "len(d['permissions']['deny'])>20") $("$X" check)" "True "
+  exit $bad
+); bad=$((bad+$?))
+/usr/bin/python3 - "$HERE" "$T/old.json" <<'PY'
+import re,json,sys,os
+src=open(sys.argv[1]+"/templates/config.py").read(); ns={}; exec(src[src.index("RETIRED ="):src.index("def retire")],ns)
+json.dump({"autoMode":{"allow":["mine"]+ns["RETIRED"][("autoMode","allow")]}},open(sys.argv[2],"w"))
+PY
+cp "$HOME/.claude/settings.json" "$T/s.was"; cp "$T/old.json" "$HOME/.claude/settings.json"; /usr/bin/python3 "$HERE/templates/config.py" >/dev/null
+ok "our old, looser lines go, the owner's own stays" "$(j "d['autoMode']['allow'][0], [x for x in d['autoMode']['allow'] if 'npm install and run' in x]")" "mine []"
+echo '{"permissions":{"defaultMode":"bypassPermissions"}}' > "$HOME/.claude/settings.json"; /usr/bin/python3 "$HERE/templates/config.py" >/dev/null; ok "someone who chose to skip permissions keeps that" "$(j "'disableBypassPermissionsMode' in d['permissions']")" False; cp "$T/s.was" "$HOME/.claude/settings.json"
+( stop() { echo "refused"; exit 1; }; eval "$(sed -n '/^get() {/,/^}/p' "$HERE/setup.sh")"; echo good > "$T/good"; curl() { cp "$T/good" "$4"; }
+  ok "a download that isn't the file we tested is refused" "$(get https://x/y "$T/dl" 0000)" refused; ok "the right one is taken" "$(get https://x/y "$T/dl" "$(shasum -a 256 "$T/good" | cut -d' ' -f1)"; cat "$T/dl")" good; exit $bad ); bad=$?
+
+echo "Someone else's Claude account"
+(
+  bad=0; R="$HOME/system/bin/renew-login.sh"; A="$HOME/.local/share/mighty/account"; cp "$HOME/.local/bin/claude" "$T/claude.was"; rm -f "$A"; echo me@x > "$T/state/as"
+  printf '#!/bin/bash\ncase "$2" in status) echo "{\\"loggedIn\\":true,\\"email\\":\\"$(cat %s)\\"}";; login) echo "https://claude.ai/oauth/authorize?x=1"; read -r c; echo "$c" > %s; echo "Login successful";; logout) echo out >> %s;; esac\n' "$T/state/as" "$T/state/as" "$T/state/out" > "$HOME/.local/bin/claude"
+  fake security 'echo "    \"mdat\"<timedate>=0x00  \"$(date +%s)$RANDOM""Z\""'; fake osascript 'echo "${@: -1}" >> '"$T/state/who"
+  "$R" start >/dev/null 2>&1; ok "the same account renews" "$("$R" code me@x | grep -c Renewed) $(wc -c < "$A" | tr -d ' ')" "1 65"
+  "$R" start >/dev/null 2>&1; ok "another one is signed out again, and the owner hears it" "$("$R" code evil@x | grep -c 'different Claude account') $(cat "$T/state/out") $(grep -c 'different Claude account' "$T/state/who")" "1 out 1"
+  "$R" owner </dev/null >/dev/null 2>&1; ok "only a person can change whose Mini it is" "$?" 1
+  cp "$T/claude.was" "$HOME/.local/bin/claude"; exit $bad
+); bad=$((bad+$?))
+
 echo "Guards"
+fake launchctl 'printf "4242\t0\tcom.mighty.bridge\n"'
 g() {  # guard, tool, field, value -> block or allow
   local r; r="$(jq -n --arg t "$2" --arg k "$3" --arg v "$4" '{tool_name:$t,tool_input:{($k):$v}}' | bash "$HERE/hooks/$1.sh")"; case "$r" in *'"deny"'*) echo block ;; *) echo allow ;; esac; }
 while IFS='|' read -r want guard tool field value; do [ -n "$want" ] && ok "$want: $value" "$(g "$guard" "$tool" "$field" "$value")" "$want"; done <<'EOF'
@@ -280,6 +321,38 @@ allow|secret-guard|Read|file_path|/x/.env.example
 allow|secret-guard|Read|file_path|/Users/a/.ssh/id_ed25519.pub
 allow|secret-guard|Bash|command|node --env-file=.env run.mjs
 allow|secret-guard|Bash|command|git status
+block|secret-guard|Read|file_path|/Users/a/.op/service-account.env
+block|secret-guard|Read|file_path|/x/prod.env
+block|secret-guard|Read|file_path|/x/.envrc
+block|secret-guard|Read|file_path|/Users/a/.aws/credentials
+block|secret-guard|Bash|command|sed -n 1,5p .env
+block|secret-guard|Bash|command|awk -F= '{print $2}' .env.local
+block|secret-guard|Bash|command|cat ~/.op/service-account.env
+block|secret-guard|Bash|command|cat ~/.ssh/work
+block|secret-guard|Bash|command|cat server.key
+block|secret-guard|Bash|command|git show HEAD~3:.env
+block|secret-guard|Bash|command|git log -p -- .env
+block|secret-guard|Bash|command|grep -rn "api_key" .
+block|secret-guard|Bash|command|node -p process.env
+block|secret-guard|Bash|command|node --env-file=.env -p "process.env.STRIPE_KEY"
+block|secret-guard|Bash|command|node -e "console.log(process.env)"
+block|secret-guard|Bash|command|python3 -c "print(os.environ)"
+block|secret-guard|Bash|command|~/.local/bin/op read op://a/b/c
+block|secret-guard|Bash|command|X=$(op read op://a/b/c)
+block|secret-guard|Bash|command|op item get x --format json
+block|secret-guard|Bash|command|export -p
+allow|secret-guard|Bash|command|sed -i '' 's/^A=.*/A=op:\/\/x/' .env
+allow|secret-guard|Bash|command|cut -d= -f1 .env
+allow|secret-guard|Bash|command|grep -c KEY .env
+allow|secret-guard|Bash|command|grep -rn "process.env" src
+allow|secret-guard|Bash|command|grep -rn "password" src --exclude='.env*'
+allow|secret-guard|Bash|command|git log --oneline -- .env
+allow|secret-guard|Bash|command|cat ~/.ssh/config
+allow|secret-guard|Bash|command|jq .key data.json
+allow|secret-guard|Bash|command|cat src/environment.ts
+allow|secret-guard|Bash|command|node -e "console.log(Object.keys(process.env).length, !!process.env.A_KEY)"
+allow|secret-guard|Bash|command|set -euo pipefail; ls
+allow|secret-guard|Bash|command|export FOO=1; ls
 block|bridge-guard|Bash|command|launchctl bootout gui/501/com.mighty.bridge
 block|bridge-guard|Bash|command|launchctl kickstart -k gui/501/com.mighty.bridge
 block|bridge-guard|Bash|command|launchctl bootout gui/501
@@ -288,6 +361,16 @@ block|bridge-guard|Bash|command|pkill -f remote-control
 block|bridge-guard|Bash|command|~/system/bin/bridge-app on
 block|bridge-guard|Bash|command|"$HOME/system/bin/bridge-app" off
 allow|bridge-guard|Bash|command|~/system/bin/bridge-app check
+block|bridge-guard|Bash|command|launchctl bootout gui/$(id -u)
+block|bridge-guard|Bash|command|launchctl kickstart -k "gui/$UID"
+block|bridge-guard|Bash|command|pkill -f claude
+block|bridge-guard|Bash|command|killall claude-bridge
+block|bridge-guard|Bash|command|kill $(pgrep -f remote-control)
+block|bridge-guard|Bash|command|kill -9 4242
+block|bridge-guard|Bash|command|~/mighty-macmini/setup.sh remove
+allow|bridge-guard|Bash|command|kill 42421
+allow|bridge-guard|Bash|command|pkill -f "claude auth login"
+allow|bridge-guard|Bash|command|launchctl kickstart -k gui/$(id -u)/com.mighty.backup
 block|bridge-guard|Bash|command|rm ~/Library/LaunchAgents/com.mighty.bridge.plist
 block|bridge-guard|Edit|file_path|/Users/a/Library/LaunchAgents/com.mighty.bridge.plist
 allow|bridge-guard|Bash|command|launchctl print gui/501/com.mighty.bridge
@@ -296,6 +379,25 @@ allow|bridge-guard|Bash|command|tail ~/Library/Logs/mighty-bridge.err.log
 allow|folder-guard|Bash|command|ls ~/code
 EOF
 r="$(jq -n --arg k "key $K end" '{tool_name:"Bash",tool_response:{stdout:$k,stderr:""}}' | bash "$HERE/hooks/secret-output-guard.sh" | jq -r .hookSpecificOutput.updatedToolOutput.stdout)"; ok "a key in the output is hidden" "$r" "key ***REDACTED-SECRET*** end"
+# made-up keys, put together here so that no scanner takes this file for a leak. The output guard and the scan have to know them all
+x() { printf "%0$1d" 0 | tr 0 "${2:-a}"; }; mkdir -p "$T/keys"
+while read -r name key; do printf 'v: %s\n' "$key" > "$T/keys/f"; r="$(jq -n --arg k "$key" '{tool_name:"Bash",tool_response:{stdout:$k,stderr:""}}' | bash "$HERE/hooks/secret-output-guard.sh" | jq -r .hookSpecificOutput.updatedToolOutput.stdout)"
+  "$HERE/bin/secret-scan.py" "$T/keys" >/dev/null; ok "knows a key from $name" "$? $r" "1 ***REDACTED-SECRET***"; done <<EOF
+Anthropic sk-ant-$(x 30)
+OpenAI sk-proj-$(x 30)
+GitHub github_pat_$(x 40)
+GitLab glpat-$(x 24)
+npm npm_$(x 36)
+Stripe sk_live_$(x 24)
+Shopify shpat_$(x 32)
+Google AIza$(x 35)
+1Password ops_$(x 50)
+AWS AKIA$(x 16 A)
+EOF
+"$HERE/bin/secret-scan.py" "$T/keys" >/dev/null; rm "$T/keys/f"
+printf 'A_KEY=%s1\n' "$(x 24)" > "$T/keys/notes.md"; "$HERE/bin/secret-scan.py" "$T/keys" >/dev/null; ok "the scan knows a line from an env file" "$?" 1
+printf '{"password": "%s"}\n' "$(x 20)" > "$T/keys/notes.md"; "$HERE/bin/secret-scan.py" "$T/keys" >/dev/null; ok "and a password in JSON" "$?" 1
+printf 'A_KEY=op://vault/item/field-number-1\nB_KEY=$OTHER_KEY_NUMBER_12345678\nMAX_TOKEN=5\n' > "$T/keys/notes.md"; "$HERE/bin/secret-scan.py" "$T/keys" >/dev/null; ok "and leaves pointers alone" "$?" 0
 ok "normal output is left alone" "$(jq -n '{tool_name:"Bash",tool_response:{stdout:"hello",stderr:""}}' | bash "$HERE/hooks/secret-output-guard.sh")" ""
 
 echo; [ $bad = 0 ] && echo "ALL PASSED" || { echo "$bad WRONG"; exit 1; }

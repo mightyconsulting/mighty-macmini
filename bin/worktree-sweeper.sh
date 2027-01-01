@@ -14,6 +14,8 @@
 set -uo pipefail
 REPORT="$HOME/system/worktree-report.md"; DRY=0; [ "${1:-}" = "--dry-run" ] && DRY=1
 now=$(date +%s); removed=(); stale=()
+# A project's own git settings can name programs to run. At night, in every folder, none of them should.
+git() { command git -c core.sshCommand=ssh -c core.fsmonitor=false -c core.hooksPath=/dev/null "$@"; }
 
 newest() {  # when a file in it last changed, not counting what tools generate
   find "$1" \( -name node_modules -o -name .next -o -name .git -o -name build -o -name dist \) -prune -o -type f -print0 2>/dev/null \

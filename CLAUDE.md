@@ -22,6 +22,9 @@ Working on the repo itself:
   Minis; if everyone has to get it, that is an "At your MacMini:" step.
 - **After setup day, whatever needs the owner arrives as an alert with a link,** and says what to do in a line or two. Nothing to remember, save or type.
 - Guards let the command through when they fail themselves.
+- **Permission rules:** `~/` is home and `//` is the whole disk. A single `/` or `**/` only counts from the settings or session folder, so it protects nothing else.
+- **A line we drop or make stricter in `templates/settings.json`** also goes, word for word, in `RETIRED` in `templates/config.py`, or people keep the old one. A new kind of key goes in `bin/secret-scan.py` and `hooks/secret-output-guard.sh`.
+- `bin/setup-watch` alerts on changes to what Claude may do. If a script of ours changes one of those files, it runs `setup-watch accept` after.
 - The disclaimer is `DISCLAIMER.md`; `setup.sh` (`agree`) shows all of it and the README has a short version. Never call the setup safe or secure anywhere. Its legal part follows Texas law:
   it has to name **our own negligence** in so many words, stay in bold capitals and mention merchantability, or it may not count (Dresser v. Page Petroleum, 853 S.W.2d 505; Bus. & Com. Code 1.201(b)(10), 2.316).
 - Words are plain and short. No em-dashes in anything a person reads.

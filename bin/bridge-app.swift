@@ -11,7 +11,7 @@
 import Foundation
 import Security
 
-let home = NSHomeDirectory()
+let home = getpwuid(getuid()).flatMap { String(validatingCString: $0.pointee.pw_dir) } ?? NSHomeDirectory()      // from the account itself, not from HOME, which whoever starts this app can change
 let label = "com.mighty.bridge"      // bridge-app fills in these two for this Mini
 let name = "mighty"
 let claudeLink = home + "/.local/bin/claude"

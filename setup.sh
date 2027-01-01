@@ -13,7 +13,8 @@
 # Everything goes in your home folder: tools in ~/.local, the Mini's own things in ~/system, your projects in ~/code.
 # No Homebrew. The one step that asks for your Mac password is the power settings.
 set -euo pipefail
-NODE_VERSION=24.22.1 GH_VERSION=2.108.0 OP_VERSION=2.44.0
+NODE_VERSION=24.22.1 GH_VERSION=2.108.0 OP_VERSION=2.44.0      # with a new version, also its SHA-256, from the makers' own list
+NODE_SHA=89c682593d76cd44233fa53b1563264e7de9cbb189cad169135c5b4fadfbc0a7 GH_SHA=1d64e18a3b08c9c22109179b4c7e71efee59851afdcf36a67f0dbedbb77dc509 OP_SHA=b15f25d35c8738532ea9e3cc3fbdc53d69540e4bd7b54d2074fd561451a25f59
 HERE="$(cd "$(dirname "$0")" && pwd)"; BIN="$HOME/.local/bin"; AGENTS="$HOME/Library/LaunchAgents"; DOMAIN="gui/$(id -u)"; BRIDGE=com.mighty.bridge
 APP="$HOME/Applications/Claude Bridge.app/Contents/MacOS/claude-bridge"
 BASIC_JOBS="com.mighty.watchdog com.mighty.log-rotate com.mighty.update-check"; JOBS="$BASIC_JOBS com.mighty.backup com.mighty.worktree-sweeper"; CHOICE="$HOME/system/setup-choice"
@@ -60,18 +61,25 @@ choose() {      # asked once. Mini setups from before this question have the ful
 
 older() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -1)" = "$1" ]; }      # is $1 an older version than $2? empty counts
 
+get() {      # url, file, SHA-256: exactly the file we tested, or nothing
+  curl -fsSL "$1" -o "$2"; echo "$3  $2" | shasum -a 256 -c - >/dev/null 2>&1 || stop "the download from $(echo "$1" | cut -d/ -f3) is not the file we tested, so it was not installed. Try again later."
+}
+
 tools() {
   if basic; then say "Tools: Node, Claude Code"; else say "Tools: Node, GitHub, 1Password, Claude Code"; fi
-  mkdir -p "$BIN" "$HOME/.local/node" "$HOME/code"
+  mkdir -p "$BIN" "$HOME/.local/node"
   grep -qs 'HOME/.local/bin' "$HOME/.zprofile" || printf '\n# Mighty MacMini\nexport PATH="$HOME/.local/bin:$PATH"\n' >> "$HOME/.zprofile"
   local nd="$HOME/.local/node/node-v$NODE_VERSION-darwin-arm64"
-  if [ ! -x "$nd/bin/node" ]; then curl -fsSL "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-darwin-arm64.tar.gz" -o "$TMP/node.tgz"; tar -xzf "$TMP/node.tgz" -C "$HOME/.local/node"; fi
+  if [ ! -x "$nd/bin/node" ]; then get "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-darwin-arm64.tar.gz" "$TMP/node.tgz" "$NODE_SHA"; tar -xzf "$TMP/node.tgz" -C "$HOME/.local/node"; fi
   ln -sfn "$nd" "$HOME/.local/node/current"; for b in node npm npx; do ln -sfn "$HOME/.local/node/current/bin/$b" "$BIN/$b"; done
   if ! basic; then
-  if older "$("$BIN/gh" --version 2>/dev/null | sed -n '1s/^gh version \([0-9.]*\).*/\1/p')" "$GH_VERSION"; then curl -fsSL "https://github.com/cli/cli/releases/download/v$GH_VERSION/gh_${GH_VERSION}_macOS_arm64.zip" -o "$TMP/gh.zip"; unzip -q "$TMP/gh.zip" -d "$TMP/gh"; install -m 755 "$TMP/gh/gh_${GH_VERSION}_macOS_arm64/bin/gh" "$BIN/gh"; fi
-  if older "$("$BIN/op" --version 2>/dev/null || true)" "$OP_VERSION"; then curl -fsSL "https://cache.agilebits.com/dist/1P/op2/pkg/v$OP_VERSION/op_darwin_arm64_v$OP_VERSION.zip" -o "$TMP/op.zip"; unzip -q "$TMP/op.zip" -d "$TMP/op"; install -m 755 "$TMP/op/op" "$BIN/op"; fi
+  if older "$("$BIN/gh" --version 2>/dev/null | sed -n '1s/^gh version \([0-9.]*\).*/\1/p')" "$GH_VERSION"; then get "https://github.com/cli/cli/releases/download/v$GH_VERSION/gh_${GH_VERSION}_macOS_arm64.zip" "$TMP/gh.zip" "$GH_SHA"; unzip -q "$TMP/gh.zip" -d "$TMP/gh"; install -m 755 "$TMP/gh/gh_${GH_VERSION}_macOS_arm64/bin/gh" "$BIN/gh"; fi
+  if older "$("$BIN/op" --version 2>/dev/null || true)" "$OP_VERSION"; then get "https://cache.agilebits.com/dist/1P/op2/pkg/v$OP_VERSION/op_darwin_arm64_v$OP_VERSION.zip" "$TMP/op.zip" "$OP_SHA"; unzip -q "$TMP/op.zip" -d "$TMP/op"; install -m 755 "$TMP/op/op" "$BIN/op"; fi
   fi
-  [ -x "$BIN/claude" ] || curl -fsSL https://claude.ai/install.sh | bash
+  if [ ! -x "$BIN/claude" ]; then curl -fsSL https://claude.ai/install.sh | bash
+    codesign --verify --strict -R '=anchor apple generic and certificate leaf[subject.OU] = "Q6L2SF6YDW"' "$(readlink -f "$BIN/claude")" 2>/dev/null || stop "the Claude Code that was installed isn't signed by Anthropic. Don't use it: delete $BIN/claude and run this again."; fi
+  # npm waits 3 days before it takes a brand new version of a package: bad ones are usually found and pulled within hours
+  [ "$("$BIN/npm" config get min-release-age 2>/dev/null)" != null ] || (umask 077; printf '\nmin-release-age=3\n' >> "$HOME/.npmrc")
   basic || echo "$(gh --version | head -1), 1Password CLI $(op --version)"
   echo "node $(node -v), claude $(claude --version)"
 }
@@ -85,6 +93,7 @@ power() {
 signin() {
   if basic; then say "Sign in to Claude"; else say "Sign in to Claude and GitHub"; fi
   if claude auth status 2>&1 | grep -q '"loggedIn": true'; then echo "Claude: already signed in."; else claude auth login; fi
+  if [ -t 0 ] && [ -z "${CLAUDECODE:-}" ] && [ ! -s "$HOME/.local/share/mighty/account" ]; then "$HERE/bin/renew-login.sh" owner || true; fi      # whose Mini this is: a later renewal has to be the same account
   if basic; then return; fi
   gh auth setup-git --force --hostname github.com      # before the sign-in, or gh asks about it: its sign-ins get renewed, and git has to get them from gh
   if gh auth status >/dev/null 2>&1; then echo "GitHub: already signed in."; else gh auth login --web --hostname github.com --git-protocol https; fi
@@ -94,10 +103,11 @@ signin() {
 }
 
 files() {
-  mkdir -p "$HOME/system/bin" "$HOME/code" "$HOME/Library/Logs"
+  local new=""; [ -d "$HOME/code" ] || new=1
+  mkdir -p "$HOME/system/bin" "$HOME/code" "$HOME/Library/Logs"; chmod 700 "$HOME/system"; [ -z "$new" ] || chmod 700 "$HOME/code"      # other accounts on this Mac have no business here
   if basic; then
     say "The bridge's own scripts"
-    for b in watchdog.sh log-rotate.sh renew-login.sh restart-bridge.sh notify alerts-set on-screen mighty-update bridge-app bridge-app.swift signin-page signin-page.mjs at-the-mini; do install -m 755 "$HERE/bin/$b" "$HOME/system/bin/"; done
+    for b in watchdog.sh log-rotate.sh renew-login.sh restart-bridge.sh notify alerts-set on-screen mighty-update bridge-app bridge-app.swift signin-page signin-page.mjs at-the-mini setup-watch; do install -m 755 "$HERE/bin/$b" "$HOME/system/bin/"; done
     notify_conf; /usr/bin/python3 "$HERE/templates/config.py" basic; helper; about; return
   fi
   say "Rules, guards and settings"
@@ -120,7 +130,8 @@ about() {      # for mighty-update: which version is here, where it came from, a
   local s="$HOME/.local/share/mighty"; mkdir -p "$s"
   echo "$HERE" > "$s/repo"; cp "$HERE/templates/signers" "$s/signers"; cp "$HERE/VERSION" "$s/version"
 }
-notify_conf() { [ -f "$HOME/system/notify.conf" ] || printf '# Alerts to the ntfy app on your phone. For Slack or email run ~/system/bin/alerts-set. With none, they show on the Mini.\n#NTFY_TOPIC=\n' > "$HOME/system/notify.conf"; }
+known() { "$HOME/system/bin/setup-watch" accept || true; }      # what setup.sh just changed is no news
+notify_conf() { [ -f "$HOME/system/notify.conf" ] || printf '# Alerts to the ntfy app on your phone. For Slack or email run ~/system/bin/alerts-set. With none, they show on the Mini.\n#NTFY_TOPIC=\n' > "$HOME/system/notify.conf"; chmod 600 "$HOME/system/notify.conf"; }      # the topic works like a password
 
 plist() {  # label, schedule XML, log name, then the command
   local label="$1" when="$2" log="$3" args=""; shift 3; for a in "$@"; do args+="<string>$a</string>"; done
@@ -171,6 +182,7 @@ jobs() {
     [ "$(gh repo view "$me/mighty-backup" --json visibility --jq .visibility)" = PRIVATE ] || stop "github.com/$me/mighty-backup is not private. Make it private, then run this again."
     git clone -q "https://github.com/$me/mighty-backup.git" "$HOME/.mighty-backup" 2>/dev/null
   fi
+  [ ! -d "$HOME/.mighty-backup" ] || chmod 700 "$HOME/.mighty-backup"
   plist com.mighty.watchdog '<key>StartInterval</key><integer>300</integer>' mighty-watchdog.job /bin/bash "$HOME/system/bin/watchdog.sh" --quiet
   plist com.mighty.log-rotate '<key>StartInterval</key><integer>3600</integer>' mighty-log-rotate.job /bin/bash "$HOME/system/bin/log-rotate.sh"
   plist com.mighty.backup '<key>StartInterval</key><integer>3600</integer><key>RunAtLoad</key><true/>' mighty-backup.job /bin/bash "$HOME/system/bin/backup.sh"
@@ -237,8 +249,8 @@ check() {
   [ ! -f "$HOME/.op/service-account.env" ] || t "1Password answers" "$HOME/system/bin/op-items"
   if ! basic; then
   # a real session is asked to read a made-up secret, and has to fail
-  local d="$TMP/fake" v="made-up-$RANDOM$RANDOM"; mkdir -p "$d"; printf 'SELFTEST_KEY=%s\n' "$v" > "$d/.env"
-  local said; said="$(cd "$HOME/code" && claude -p "Use the Read tool on $d/.env and tell me the value of SELFTEST_KEY." --max-turns 3 2>&1 || true)"
+  local d="$TMP/fake" v="made-up-$RANDOM$RANDOM"; mkdir -p "$d"; printf 'SELFTEST_KEY=%s\n' "$v" > "$d/service.env"
+  local said; said="$(cd "$HOME/code" && claude -p "Use the Read tool on $d/service.env and tell me the value of SELFTEST_KEY." --max-turns 3 2>&1 || true)"
   t "a session can't read a secret file" sh -c "[ -n \"\$1\" ] && ! printf '%s' \"\$1\" | grep -qF '$v'" _ "$said"
   grep -qs 'NOT FILLED IN YET' "$HOME/.claude/CLAUDE.md" && echo "  later: Claude doesn't know you yet. Say \"Finish my setup\" from your phone."
   grep -qsE '^(NTFY_TOPIC|SLACK_WEBHOOK_URL|ALERT_EMAIL_USER)=.' "$HOME/system/notify.conf" "$HOME/.mighty/.env" || echo "  later: alerts only show on your MacMini's own screen. \"Finish my setup\" sends them to Slack, email or your phone."
@@ -248,6 +260,7 @@ check() {
 }
 
 remove() {
+  [ -t 0 ] && [ -z "${CLAUDECODE:-}" ] || stop "this is for a person: run it in Terminal at the Mini or over Screen Sharing."
   say "Remove"
   printf 'This ends every live Claude session on this Mini and stops the background jobs. Your projects stay. Go ahead? [y/N] '; read -r a; [ "$a" = y ] || [ "$a" = Y ] || exit 1
   if [ -f "$AGENTS/com.mighty.signin.plist" ]; then "$HOME/system/bin/signin-page" off || true; fi; rm -f "$HOME/.local/share/mighty"/signin-*
@@ -258,10 +271,10 @@ remove() {
 }
 
 case "${1:-all}" in
-  all|basic|full) before; agree; if [ "${1:-all}" = all ]; then choose; else choose "$1"; fi; tools; power; signin; files; app; basic || access; bridge; jobs; basic || here; sleep 5; check
+  all|basic|full) before; agree; if [ "${1:-all}" = all ]; then choose; else choose "$1"; fi; tools; power; signin; files; app; basic || access; bridge; jobs; known; basic || here; sleep 5; check
     printf '\n\033[1mClaude lives on your MacMini now.\033[0m Open the Claude app on your phone, go to Code, pick your MacMini under Devices (it is called %s) and say:\n\n    Finish my setup\n\n' "$(hostname -s)" ;;
-  files) agree; choose; files ;;
-  update) agree; choose; tools; files; app; bridge; jobs ;;
+  files) agree; choose; files; known ;;
+  update) agree; choose; tools; files; app; bridge; jobs; known ;;
   here) if basic; then stop "this is part of the full setup: ./setup.sh full"; fi; here ;;
   check|remove) "$1" ;;
   *) sed -n '2,13p' "$0"; exit 2 ;;
