@@ -1,4 +1,4 @@
-# Mighty MacMini
+# Mighty Workflow for Claude
 
 The free setup that makes a Mac mini an always-on home for Claude. `README.md` is for people; `setup.sh` does the work at the Mini; `FINISH.md`
 is what Claude follows when the owner says "finish my setup", and `MOVE.md` when they come from another computer.
@@ -15,7 +15,7 @@ Working on the repo itself:
 - Every step can be run twice. Nothing the person already had is overwritten or removed. The bridge is never reloaded by a script.
 - **Versions:** people get an update when a signed tag `v<VERSION>` is on GitHub; `bin/mighty-update` ignores anything else. Each one has a section in `CHANGES.md`, whose bold openings go in the alert:
   plain words for the owner, and what has to be done at the Mini starts with "At your MacMini:".
-  Save those up: they go together in one version, and only when it is worth the trip. They never have a command to type: `bin/at-the-mini` (the Mighty MacMini app) does the step, and the notes say to open that. Changing `DISCLAIMER.md` means everyone has to go to their Mini to accept it. A withdrawn version: delete its tag.
+  Save those up: they go together in one version, and only when it is worth the trip. They never have a command to type: `bin/at-the-mini` (the Mighty Workflow app) does the step, and the notes say to open that. Changing `DISCLAIMER.md` means everyone has to go to their Mini to accept it. A withdrawn version: delete its tag.
   The public key is `templates/signers`. To replace it, the version that brings the new one is signed with the old one. Never commit the private one.
 - A new file that `setup.sh` puts on the Mini also goes in `KEEP` in `bin/mighty-update`, or an update can't take it back.
 - **Claude Bridge** is made on each Mini from `bin/bridge-app.swift`, signed for that Mini only. Making it again loses its Full Disk Access, so `build` never replaces one that works. A changed app only reaches new

@@ -1,10 +1,10 @@
 # ~/system: this Mac mini
 
 How this machine is set up. Read it first when the work is about the Mini rather than a project.
-Set up ${DATE} with Mighty MacMini, from `${REPO}`. Running its `setup.sh` again is safe; `setup.sh check` tests everything.
+Set up ${DATE} with Mighty Workflow for Claude, from `${REPO}`. Running its `setup.sh` again is safe; `setup.sh check` tests everything.
 
 **When the owner says "update my Mini":** run `~/system/bin/mighty-update notes` and tell them in a few plain lines what is new. Then run `~/system/bin/mighty-update apply` (allow it 10 minutes).
-It tests everything before and after, goes back by itself if something broke, and never touches the bridge. Tell them how it went. If the notes say something has to be done at the Mini, tell them to open Mighty MacMini there when it suits them (see "When only the owner can do it").
+It tests everything before and after, goes back by itself if something broke, and never touches the bridge. Tell them how it went. If the notes say something has to be done at the Mini, tell them to open Mighty Workflow there when it suits them (see "When only the owner can do it").
 When a new version is waiting, a session says so once, for owners who missed the alert (`mighty-update news`, when it starts).
 Only when they ask: an alert that a version is out is not a yes. It refuses a version that isn't signed by us; never get around that, or install one with `git pull`.
 
@@ -20,18 +20,18 @@ what is new, keep what they changed or added, tell them what changed, and remove
   laptop reach this Mini. It starts when the owner's account logs in, and restarts if it dies.
 - It needs `~/code` marked as trusted in `~/.claude.json`, or it stops with "Workspace not trusted". The setup does that.
 - **Claude Bridge** (`~/Applications`) is the small app the bridge starts from. macOS ties permissions such as Full Disk Access to it, so they stay when Claude updates.
-  `~/system/bin/bridge-app check` says whether it is used, and which permissions are on. A Mini from before version 1.2 changes over when the owner opens Mighty MacMini at the Mini:
+  `~/system/bin/bridge-app check` says whether it is used, and which permissions are on. A Mini from before version 1.2 changes over when the owner opens Mighty Workflow at the Mini:
   it asks about Full Disk Access and restarts the bridge. Never remake the app when it works: macOS would forget its permissions.
 - Logs: `~/Library/Logs/mighty-bridge.{out,err}.log`.
 - **Claude never stops, reloads or edits it.** That ends every live session. A person restarts it, at the Mini or over Screen Sharing:
-  Mighty MacMini does it when it is needed, and `~/system/bin/restart-bridge.sh` in Terminal does it any time.
+  Mighty Workflow does it when it is needed, and `~/system/bin/restart-bridge.sh` in Terminal does it any time.
 
 ## The Claude sign-in runs out about every 4 weeks
 
 - **Before it does** (the watchdog warns 3 days ahead): run `~/system/bin/renew-login.sh start`, send the owner the link, and when they paste the
   code back run `~/system/bin/renew-login.sh code '<code>'`. No restart. That code works once, so it is fine in the chat.
-  It has to be the same Claude account as before: with another one, the Mini signs out again and alerts the owner. They change accounts in Mighty MacMini, at the Mini.
-- **After it did,** no session can start. The owner renews it on the sign-in page, or opens Mighty MacMini at the Mini or over Screen Sharing.
+  It has to be the same Claude account as before: with another one, the Mini signs out again and alerts the owner. They change accounts in Mighty Workflow, at the Mini.
+- **After it did,** no session can start. The owner renews it on the sign-in page, or opens Mighty Workflow at the Mini or over Screen Sharing.
 - **The sign-in page** lets the owner do it from their phone, without a session. It needs Tailscale on the Mini and the phone, turns itself on once that is there, and
   only opens for the owner's own Tailscale account. The alert has the link, so they don't have to save it. `~/system/bin/signin-page on` turns it on now and says what is missing; `off` keeps it off; `status`.
   Never open or press anything on Claude's own sign-in page yourself: Anthropic's terms don't allow it.
@@ -71,8 +71,8 @@ npm waits 3 days before it takes a brand new version of a package (`min-release-
 
 ## When only the owner can do it
 
-**Mighty MacMini** (`~/Applications`) goes through everything that needs a person at the Mini: the sign-in, Claude Bridge and its permissions, a restart, an update with a new disclaimer, 1Password, Screen Sharing,
-Tailscale. It looks first and skips what is done. Tell the owner: "At your MacMini or over Screen Sharing, press Command and Space, type Mighty MacMini, and press Return." Never give them a command to type for these.
+**Mighty Workflow** (`~/Applications`) goes through everything that needs a person at the Mini: the sign-in, Claude Bridge and its permissions, a restart, an update with a new disclaimer, 1Password, Screen Sharing,
+Tailscale. It looks first and skips what is done. Tell the owner: "At your MacMini or over Screen Sharing, press Command and Space, type Mighty Workflow, and press Return." Never give them a command to type for these.
 It can restart the bridge, so they open it, not you.
 
 `~/system/bin/on-screen <command>` opens a Terminal window on the Mini's screen with the command already running, such as `on-screen ~/system/bin/op-set-token`.

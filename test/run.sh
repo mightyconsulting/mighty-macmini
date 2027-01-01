@@ -92,9 +92,11 @@ echo "Updates"
   state() { { cat "$HOME/.claude/settings.json" "$HOME/system/CLAUDE.md" "$ST/version" "$HOME/Library/LaunchAgents"/*; ls "$HOME/system/bin" "$HOME/Library/LaunchAgents"; cat "$HOME/system/bin"/*; git -C "$M" rev-parse HEAD; git -C "$M" status --porcelain; } | shasum; }
   rm "$HOME/system/CLAUDE.md" "$HOME/system/.templates/system-CLAUDE.md.raw"      # written for the other folder
   version 5.0.0; sign ours v5.0.0; git clone -q "$O" "$M"; bash "$M/setup.sh" </dev/null >/dev/null 2>&1; ok "a Mini on version 5" "$? $(cat "$ST/version")" "0 5.0.0"
+  mkdir -p "$HOME/Applications/Mighty MacMini.app"; bash "$M/setup.sh" files </dev/null >/dev/null 2>&1; ok "an update keeps the app with the old name, in case it goes back" "$(ls "$HOME/Applications" | grep -c Mighty)" 2
   "$U" check; ok "nothing new, nothing said" "$? $(wc -l < "$T/state/alerts" | tr -d ' ')" "0 0"
+  ok "and the next check clears it away" "$(ls "$HOME/Applications" | grep Mighty)" "Mighty Workflow.app"
   touch "$O/bin/newtool"; echo "A NEWER RULE" >> "$O/templates/system-CLAUDE.md"; sed -i '' 's/<integer>10</<integer>11</' "$O/setup.sh"; version 9.0.0; sign ours v9.0.0; : > "$T/state/log"
-  "$U" check; "$U" check; ok "a new version: told once, with what is new" "$(cat "$T/state/alerts")" 'Version 9.0.0 of your Mighty MacMini setup is out. Better 9.0.0. To get it, say "update my Mini" to Claude.'
+  "$U" check; "$U" check; ok "a new version: told once, with what is new" "$(cat "$T/state/alerts")" 'Version 9.0.0 of your Mighty Workflow for Claude setup is out. Better 9.0.0. To get it, say "update my Mini" to Claude.'
   ok "Claude hears it when a session starts" "$("$U" news | grep -c 'Version 9.0.0 .*Better 9.0.0') $("$U" news | wc -l | tr -d ' ')" "1 1"
   "$U" told; ok "until it told the owner" "$? $("$U" news)" "0 "; rm "$ST/news-told"
   ok "and nothing is installed by itself" "$(cat "$ST/version") $(ls "$HOME/system/bin" | grep -c newtool)" "5.0.0 0"
@@ -200,7 +202,7 @@ echo "At the Mini"
 (
   bad=0; S="$T/state"; M="$HOME/system/bin/at-the-mini"; X="$HOME/system/bin"; cp -R "$X" "$T/bin.was"; unset CLAUDECODE
   "$M" </dev/null >/dev/null 2>&1; ok "refuses anyone but a person" "$?" 1
-  ok "the app opens it in Terminal" "$(osadecompile "$HOME/Applications/Mighty MacMini.app/Contents/Resources/Scripts/main.scpt" | grep -c 'on-screen.*at-the-mini')" 1
+  ok "the app opens it in Terminal" "$(osadecompile "$HOME/Applications/Mighty Workflow.app/Contents/Resources/Scripts/main.scpt" | grep -c 'on-screen.*at-the-mini')" 1
   for b in bridge-app restart-bridge.sh mighty-update; do printf '#!/bin/bash\necho "%s $*" >> %s\n[ "$1" != check ] || cat %s\n' "$b" "$S/did" "$S/access" > "$X/$b"; done
   printf '#!/bin/bash\necho %s\n' '$(cat '"$S/hours"')' > "$X/renew-login.sh"; printf '#!/bin/bash\necho "claude $*" >> %s\n' "$S/did" > "$HOME/.local/bin/claude"
   fake launchctl 'cat '"$S/list"; echo basic > "$HOME/system/setup-choice"

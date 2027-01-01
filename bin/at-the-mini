@@ -1,5 +1,5 @@
 #!/bin/bash
-# at-the-mini: everything that needs its owner at the Mini or over Screen Sharing, in one go. Mighty MacMini, the app in ~/Applications, opens it,
+# at-the-mini: everything that needs its owner at the Mini or over Screen Sharing, in one go. Mighty Workflow, the app in ~/Applications, opens it,
 # so nobody has to type a command. It also works when Claude can't: that is when the sign-in ran out. It looks first, and only asks for what is left.
 # For a person only: it can restart the bridge, which every session runs through.
 set -uo pipefail
@@ -11,8 +11,8 @@ from_app() { grep -qs 'Claude Bridge.app/Contents/MacOS/claude-bridge</string>' 
 full_access() { "$B/bridge-app" check 2>/dev/null | grep -q '^Full Disk Access: on'; }
 
 main() {
-  [ -t 0 ] && [ -z "${CLAUDECODE:-}" ] || { echo "This is for a person: open Mighty MacMini at the Mini or over Screen Sharing." >&2; exit 1; }
-  say "Mighty MacMini"; echo "This checks what needs you here, and goes through it with you."
+  [ -t 0 ] && [ -z "${CLAUDECODE:-}" ] || { echo "This is for a person: open Mighty Workflow at the Mini or over Screen Sharing." >&2; exit 1; }
+  say "Mighty Workflow"; echo "This checks what needs you here, and goes through it with you."
   local restart="" left had repo; repo="$(cat "$STATE/repo" 2>/dev/null)"
 
   if [ -e "$STATE/waiting" ]; then say "An update is waiting for you"; "$B/mighty-update" apply || true; fi
@@ -21,7 +21,7 @@ main() {
   if [ "$left" -le 72 ]; then
     say "Your Claude sign-in"; if [ "$left" -le 0 ]; then echo "It ran out."; else echo "It runs out in $left hours."; fi
     echo "Your browser opens. Approve it there."
-    if claude auth login; then "$B/renew-login.sh" owner; [ "$left" -gt 0 ] || restart=1; else echo "That didn't work. Open Mighty MacMini again to try once more."; exit 1; fi
+    if claude auth login; then "$B/renew-login.sh" owner; [ "$left" -gt 0 ] || restart=1; else echo "That didn't work. Open Mighty Workflow again to try once more."; exit 1; fi
   else echo "Your Claude sign-in is good."; fi
 
   if [ -f "$P" ] && ! from_app; then

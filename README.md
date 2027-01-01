@@ -1,4 +1,4 @@
-# Mighty MacMini
+# Mighty Workflow for Claude
 
 **A simple but mighty Claude workflow.**
 
@@ -35,7 +35,7 @@ If you only want the basics, you can skip GitHub and the password manager.
 You can do it yourself with the steps below, or send this to Claude and it will walk you through them:
 
 ```
-Read github.com/mightyconsulting/mighty-macmini and help me set it up.
+Read github.com/mightyconsulting/mighty-workflow-for-claude and help me set it up.
 ```
 
 ### 1. Get your MacMini ready
@@ -47,7 +47,7 @@ Finish Apple's own setup. Then go to System Settings, Users & Groups, and set "A
 Open Terminal on your MacMini and run this:
 
 ```
-git clone https://github.com/mightyconsulting/mighty-macmini ~/mighty-macmini && ~/mighty-macmini/setup.sh
+git clone https://github.com/mightyconsulting/mighty-workflow-for-claude ~/mighty-workflow-for-claude && ~/mighty-workflow-for-claude/setup.sh
 ```
 
 If it offers to install Apple's command line tools, click Install, wait for it to finish, and run it again.
@@ -59,7 +59,7 @@ You'll see the disclaimer first, and you have to agree to it to continue. Then y
 
 It asks for your Mac password once to change the power settings. Then it opens a browser to sign in to Claude, and to GitHub for the full setup.
 
-The full setup ends with three things that are easiest to do at your MacMini: connecting 1Password, turning on Screen Sharing, and installing Tailscale. You can skip any of them and come back later: open Mighty MacMini on your MacMini.
+The full setup ends with three things that are easiest to do at your MacMini: connecting 1Password, turning on Screen Sharing, and installing Tailscale. You can skip any of them and come back later: open Mighty Workflow on your MacMini.
 
 The key that connects 1Password is the only one you ever paste. Every other key goes into 1Password from any device, and Claude uses it from there.
 
@@ -95,7 +95,7 @@ The page's address has your MacMini's name in it, and names with a certificate a
 
 ### When something needs you at your MacMini
 
-Press Command and Space, type Mighty MacMini, and press Return. It checks what needs you and goes through it with you: your sign-in, permissions, or a restart. You never have to type a command. You can do it from your laptop with Screen Sharing.
+Press Command and Space, type Mighty Workflow, and press Return. It checks what needs you and goes through it with you: your sign-in, permissions, or a restart. You never have to type a command. You can do it from your laptop with Screen Sharing.
 
 ### What Claude can reach
 
@@ -149,7 +149,7 @@ This is the full setup. The basics only add Node, Claude Code, the power setting
 | `~/.local/share/mighty` | Which version you have, a copy of the one before it, and fingerprints to notice changes: your setup and your Claude account. |
 | `~/.zprofile` | Two lines, so Terminal finds the tools. |
 | `~/.zshrc` | One line, so Claude's sessions can use keys from 1Password. |
-| `~/Applications` | Claude Bridge, the small app the bridge starts from, and Mighty MacMini, for what needs you there. |
+| `~/Applications` | Claude Bridge, the small app the bridge starts from, and Mighty Workflow, for what needs you there. |
 | `~/Library/LaunchAgents` | Six background services, all named `com.mighty.*`. One more for the sign-in page, if you have Tailscale. |
 | `~/.npmrc` | One line, so new versions of code packages wait 3 days. |
 | Power settings | Never sleep, start after a power cut, wake for the network. |
@@ -161,7 +161,7 @@ We don't collect anything. Once a day your MacMini asks GitHub if there's a new 
 
 - **Update:** you get an alert when there's a new version, with what's new. If you miss it, Claude mentions it once in your next session. Say "update my Mini" in any session. Claude tests everything before and after, and goes back to the old version if something broke. Nothing changes until you ask. Only Claude Code updates by itself.
 - **Your own rules:** the ones you changed stay as they are. If there are new ones, say "update my rules" and Claude adds them.
-- **Coming from version 1.0:** it doesn't know "update my Mini" yet. Say "update my Mini from https://github.com/mightyconsulting/mighty-macmini" to Claude, once. Claude runs `cd ~/mighty-macmini && git pull --ff-only && ./setup.sh` for you, and your open sessions keep going.
+- **Coming from version 1.0:** it doesn't know "update my Mini" yet. Say "update my Mini from https://github.com/mightyconsulting/mighty-workflow-for-claude" to Claude, once. Claude runs `cd ~/mighty-macmini && git pull --ff-only && ./setup.sh` for you, and your open sessions keep going.
 - **Check:** `./setup.sh check` tests everything.
 - **Remove:** `./setup.sh remove` stops everything and puts your old Claude settings back.
 

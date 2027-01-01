@@ -1,6 +1,6 @@
 # Global rules
 
-Loads in every session on this Mac mini (set up with Mighty MacMini). Who you work with, the map, and the rules that hold
+Loads in every session on this Mac mini (set up with Mighty Workflow for Claude). Who you work with, the map, and the rules that hold
 everywhere. Each project's own `CLAUDE.md` has the detail. Keep this short: facts and rules, no step-by-step.
 
 ## The owner

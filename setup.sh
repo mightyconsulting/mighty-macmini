@@ -1,5 +1,5 @@
 #!/bin/bash
-# Mighty MacMini: makes this Mac mini the place where Claude lives and works. Run it at the Mini, in Terminal, as yourself:
+# Mighty Workflow for Claude: makes this Mac mini the place where Claude lives and works. Run it at the Mini, in Terminal, as yourself:
 #
 #   ./setup.sh           asks if you want the full setup or just the basics, then does it. Safe to run again: each step looks first
 #   ./setup.sh basic     just the basics: the Mini stays awake, and the bridge to Claude always runs. No rules, guards, backup or GitHub
@@ -68,7 +68,7 @@ get() {      # url, file, SHA-256: exactly the file we tested, or nothing
 tools() {
   if basic; then say "Tools: Node, Claude Code"; else say "Tools: Node, GitHub, 1Password, Claude Code"; fi
   mkdir -p "$BIN" "$HOME/.local/node"
-  grep -qs 'HOME/.local/bin' "$HOME/.zprofile" || printf '\n# Mighty MacMini\nexport PATH="$HOME/.local/bin:$PATH"\n' >> "$HOME/.zprofile"
+  grep -qs 'HOME/.local/bin' "$HOME/.zprofile" || printf '\n# Mighty Workflow\nexport PATH="$HOME/.local/bin:$PATH"\n' >> "$HOME/.zprofile"
   local nd="$HOME/.local/node/node-v$NODE_VERSION-darwin-arm64"
   if [ ! -x "$nd/bin/node" ]; then get "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-darwin-arm64.tar.gz" "$TMP/node.tgz" "$NODE_SHA"; tar -xzf "$TMP/node.tgz" -C "$HOME/.local/node"; fi
   ln -sfn "$nd" "$HOME/.local/node/current"; for b in node npm npx; do ln -sfn "$HOME/.local/node/current/bin/$b" "$BIN/$b"; done
@@ -122,9 +122,9 @@ files() {
   /usr/bin/python3 "$HERE/templates/config.py"
   helper; about
 }
-helper() {      # Mighty MacMini: an app that opens at-the-mini in Terminal, for what needs a person here. Nobody has to type a command
-  local a="$HOME/Applications/Mighty MacMini.app"; [ ! -d "$a" ] || return 0; mkdir -p "$HOME/Applications"
-  osacompile -o "$a" -e 'do shell script "exec \"$HOME/system/bin/on-screen\" \"$HOME/system/bin/at-the-mini\""' && echo "made ~/Applications/Mighty MacMini.app" || echo "Couldn't make the Mighty MacMini app. Everything else works the same."
+helper() {      # Mighty Workflow: an app that opens at-the-mini in Terminal, for what needs a person here. Nobody has to type a command
+  local a="$HOME/Applications/Mighty Workflow.app"; [ ! -d "$a" ] || return 0; mkdir -p "$HOME/Applications"
+  osacompile -o "$a" -e 'do shell script "exec \"$HOME/system/bin/on-screen\" \"$HOME/system/bin/at-the-mini\""' && echo "made ~/Applications/Mighty Workflow.app" || echo "Couldn't make the Mighty Workflow app. Everything else works the same."
 }
 about() {      # for mighty-update: which version is here, where it came from, and the key new ones have to be signed with
   local s="$HOME/.local/share/mighty"; mkdir -p "$s"
@@ -264,7 +264,7 @@ remove() {
   say "Remove"
   printf 'This ends every live Claude session on this Mini and stops the background jobs. Your projects stay. Go ahead? [y/N] '; read -r a; [ "$a" = y ] || [ "$a" = Y ] || exit 1
   if [ -f "$AGENTS/com.mighty.signin.plist" ]; then "$HOME/system/bin/signin-page" off || true; fi; rm -f "$HOME/.local/share/mighty"/signin-*
-  for j in $JOBS "$BRIDGE"; do launchctl bootout "$DOMAIN/$j" 2>/dev/null || true; rm -f "$AGENTS/$j.plist"; done; rm -rf "$HOME/Applications/Claude Bridge.app" "$HOME/Applications/Mighty MacMini.app"
+  for j in $JOBS "$BRIDGE"; do launchctl bootout "$DOMAIN/$j" 2>/dev/null || true; rm -f "$AGENTS/$j.plist"; done; rm -rf "$HOME/Applications/Claude Bridge.app" "$HOME/Applications/Mighty Workflow.app" "$HOME/Applications/Mighty MacMini.app"
   local s="$HOME/.claude/settings.json"
   if [ -f "$s.before-mighty" ]; then mv "$s.before-mighty" "$s"; echo "Your old Claude settings are back."; elif [ -f "$s" ] && ! basic; then mv "$s" "$s.mighty"; echo "Claude's settings were moved to $s.mighty"; fi
   echo "Left in place: ~/code, ~/system, ~/.claude/CLAUDE.md, the tools in ~/.local and the power settings. To let it sleep again: sudo pmset -a sleep 1"

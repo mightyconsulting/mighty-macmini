@@ -1,5 +1,11 @@
 # What's new
 
+## 1.5.0 (January 1, 2027)
+
+- **A new name: Mighty MacMini is now Mighty Workflow for Claude.** Apple uses almost the same name in an ad. Your setup works the same way.
+- The app on your MacMini is called Mighty Workflow now. The old one goes away by itself within a day or so.
+- The disclaimer has the new name too, so you're asked to accept it again. Nothing else in it changed.
+
 ## 1.4.1 (December 31, 2026)
 
 - **The alert about your setup catches more.** It also tells you if something switches all the guards off, or if a project one folder deeper in your code folder brings its own hooks.
@@ -17,14 +23,14 @@
 ## 1.3.0 (December 31, 2026)
 
 - **Renewing your sign-in is one tap away.** If you have Tailscale, the page for it now turns itself on, and the alert has the link. There's nothing to save.
-- **No more commands to type.** When something needs you at your MacMini, open Mighty MacMini there. It checks what's needed and goes through it with you.
+- **No more commands to type.** When something needs you at your MacMini, open Mighty Workflow there. It checks what's needed and goes through it with you.
 
 ## 1.2.0 (December 31, 2026)
 
 - **Permissions that stay.** Claude can now start from a small app of its own, so what you allow in macOS stays when Claude updates. You can also give it Full Disk Access, if you want Claude to open everything on your MacMini.
 - **A sign-in page for your phone.** Renew your Claude sign-in on a private page, with no session needed. You need Tailscale on your MacMini and your phone. It turns itself on.
 
-At your MacMini: to start using the app, press Command and Space there or over Screen Sharing, type Mighty MacMini, and press Return. It restarts the bridge, so your open sessions stop for about a minute.
+At your MacMini: to start using the app, press Command and Space there or over Screen Sharing, type Mighty Workflow, and press Return. It restarts the bridge, so your open sessions stop for about a minute.
 
 ## 1.1.0 (December 31, 2026)
 

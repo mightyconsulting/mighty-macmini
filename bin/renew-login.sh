@@ -12,7 +12,7 @@
 # with any other one it signs out again and tells the owner. ~/.local/share/mighty/account has a fingerprint of it.
 #
 # Once the login has ALREADY expired, no session can start: the owner renews it on the sign-in page,
-# or opens Mighty MacMini at the Mini (or over Screen Sharing).
+# or opens Mighty Workflow at the Mini (or over Screen Sharing).
 # Never prints token values: expiry DATES and keychain write times only.
 set -uo pipefail
 D="$HOME/.claude-renew"; FIFO="$D/in.fifo"; OUT="$D/out.log"
@@ -56,8 +56,8 @@ case "${1:-}" in
     is="$(account)"
     if [ -s "$ACCOUNT" ] && [ -n "$is" ] && [ "$is" != "$(cat "$ACCOUNT")" ]; then
       "$CLAUDE" auth logout >/dev/null 2>&1; rm -rf "$D"
-      "$HOME/system/bin/notify" "Someone signed your Mini in to a different Claude account, so it signed out again. If that was you: at your MacMini or over Screen Sharing, open Mighty MacMini and sign in there. If it wasn't, ask yourself who has your Tailscale or this Mini." >/dev/null 2>&1
-      echo "✗ That is a different Claude account than this Mini's owner uses, so it was signed out again. To change accounts, open Mighty MacMini at the Mini."; exit 1
+      "$HOME/system/bin/notify" "Someone signed your Mini in to a different Claude account, so it signed out again. If that was you: at your MacMini or over Screen Sharing, open Mighty Workflow and sign in there. If it wasn't, ask yourself who has your Tailscale or this Mini." >/dev/null 2>&1
+      echo "✗ That is a different Claude account than this Mini's owner uses, so it was signed out again. To change accounts, open Mighty Workflow at the Mini."; exit 1
     fi
     [ -s "$ACCOUNT" ] || remember
     [ -f "$HOME/.claude/.credentials.json" ] && echo "⚠ stray ~/.claude/.credentials.json present (fallback file); the bridge ignores it"
@@ -71,7 +71,7 @@ case "${1:-}" in
     "$NODE" -e 'try{const o=JSON.parse(require("child_process").execFileSync("security",["find-generic-password","-s","Claude Code-credentials","-a",process.env.USER,"-w"],{timeout:10000,stdio:["ignore","pipe","ignore"]})).claudeAiOauth;console.log(Math.max(0,Math.floor((o.refreshTokenExpiresAt-Date.now())/36e5))||0)}catch{console.log(0)}'
     ;;
   owner)
-    [ -t 0 ] && [ -z "${CLAUDECODE:-}" ] || { echo "This is for a person: open Mighty MacMini at the Mini or over Screen Sharing." >&2; exit 1; }
+    [ -t 0 ] && [ -z "${CLAUDECODE:-}" ] || { echo "This is for a person: open Mighty Workflow at the Mini or over Screen Sharing." >&2; exit 1; }
     remember ;;
   *) sed -n '2,17p' "$0"; exit 64 ;;
 esac

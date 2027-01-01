@@ -39,4 +39,4 @@ text="$1"; hook="$(key SLACK_WEBHOOK_URL)"; user="$(key ALERT_EMAIL_USER)"
 [ -n "${NTFY_TOPIC:-}" ] && wanted ntfy && try to_ntfy
 if [ $tried = 1 ]; then [ $sent = 1 ]; exit; fi
 [ -z "$only" ] || exit 1
-exec osascript -e 'on run a' -e 'display notification (item 1 of a) with title "Mighty MacMini"' -e 'end run' "$text"
+exec osascript -e 'on run a' -e 'display notification (item 1 of a) with title "Mighty Workflow"' -e 'end run' "$text"

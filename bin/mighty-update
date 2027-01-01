@@ -55,7 +55,7 @@ back() {
     elif [ -d "$was/$p" ]; then mkdir -p "$HOME/$p"; cp -cRPp "$was/$p/." "$HOME/$p/" || bad=1
     elif [ -e "$was/$p" ]; then cmp -s "$was/$p" "$HOME/$p" || { cp -cp "$was/$p" "$HOME/$p.back" && mv -f "$HOME/$p.back" "$HOME/$p"; } || bad=1
     elif there "$HOME/$p"; then rm -rf "${HOME:?}/$p"; fi; done      # Claude Bridge.app is never replaced by an update, so there is nothing to take back
-  [ -e "$was/system/bin/at-the-mini" ] || rm -rf "$HOME/Applications/Mighty MacMini.app"
+  [ -e "$was/system/bin/at-the-mini" ] || rm -rf "$HOME/Applications/Mighty Workflow.app"
   for p in $(ours "$AGENTS"); do
     if [ ! -e "$SNAP/agents/$p" ]; then launchctl bootout "$DOMAIN/${p%.plist}" 2>/dev/null; rm -f "$AGENTS/$p"
     elif ! cmp -s "$SNAP/agents/$p" "$AGENTS/$p"; then cp -p "$SNAP/agents/$p" "$AGENTS/$p"; launchctl bootout "$DOMAIN/${p%.plist}" 2>/dev/null; launchctl bootstrap "$DOMAIN" "$AGENTS/$p" || bad=1; fi; done
@@ -72,7 +72,7 @@ apply() {
   [ -n "$NEW" ] || { [ -z "$UNSIGNED" ] || stop "Version $UNSIGNED is on GitHub, but it isn't signed with our key, so it was not installed."; rm -f "$STATE/waiting"; echo "Already up to date: version $HAVE."; return 0; }
   [ "$(repo symbolic-ref --short -q HEAD)" = main ] && [ -z "$(repo status --porcelain --untracked-files=no)" ] && repo merge-base --is-ancestor HEAD "refs/mighty/v$NEW^{commit}" ||
     stop "The setup's own folder ($REPO) has changes that aren't ours, so it was left alone. Save them somewhere else first. Nothing was changed."
-  if new_terms && ! person; then echo "$NEW" > "$STATE/waiting"; stop "Version $NEW comes with a new disclaimer, and only the owner can accept it: at the Mini or over Screen Sharing, they open Mighty MacMini, and it does the update with them. Nothing was changed."; fi
+  if new_terms && ! person; then echo "$NEW" > "$STATE/waiting"; stop "Version $NEW comes with a new disclaimer, and only the owner can accept it: at the Mini or over Screen Sharing, they open Mighty Workflow, and it does the update with them. Nothing was changed."; fi
   echo "Updating from $HAVE to $NEW. First a test of how it is now."; log "update $HAVE to $NEW"
   local before after line broke="" out; before="$(problems)"
   keep || { rm -f "$STATE/going"; stop "Couldn't make a copy to go back to. Nothing was changed."; }
@@ -93,12 +93,12 @@ apply() {
 
 main() {
   REPO="$(cat "$STATE/repo" 2>/dev/null)"; HAVE="$(cat "$STATE/version" 2>/dev/null)"
-  [ -n "$HAVE" ] && [ -d "$REPO/.git" ] || stop "Can't find the setup's folder (${REPO:-unknown}). Get it again: git clone https://github.com/mightyconsulting/mighty-macmini ~/mighty-macmini && ~/mighty-macmini/setup.sh"
+  [ -n "$HAVE" ] && [ -d "$REPO/.git" ] || stop "Can't find the setup's folder (${REPO:-unknown}). Get it again: git clone https://github.com/mightyconsulting/mighty-workflow-for-claude ~/mighty-workflow-for-claude && ~/mighty-workflow-for-claude/setup.sh"
   mkdir -p "$(dirname "$LOG")"
   case "${1:-}" in      # no network and no lock, so a session never waits for it
     news) local v head; { read -r v; read -r head; } 2>/dev/null < "$STATE/news" || exit 0
       if newer "$v" "$HAVE" && [ "$(cat "$STATE/news-told" 2>/dev/null)" != "$v" ]; then
-        echo "Version $v of this Mini's Mighty MacMini setup is out. $head If a person is talking to you here, do what they ask first. Then say in one line that it's out and that they can say \"update my Mini\" when they want it, and run ~/system/bin/mighty-update told. Don't update unless they ask. In an automatic job, ignore this."; fi; exit 0 ;;
+        echo "Version $v of this Mini's Mighty Workflow for Claude setup is out. $head If a person is talking to you here, do what they ask first. Then say in one line that it's out and that they can say \"update my Mini\" when they want it, and run ~/system/bin/mighty-update told. Don't update unless they ask. In an automatic job, ignore this."; fi; exit 0 ;;
     told) head -1 "$STATE/news" > "$STATE/news-told" 2>/dev/null; exit 0 ;; esac
   case "${1:-}" in check|apply|notes|status) ;; *) sed -n '2,10p' "$0"; exit 64 ;; esac
   local lock="$STATE/lock" text; if ! mkdir "$lock" 2>/dev/null; then
@@ -111,12 +111,13 @@ main() {
     apply) apply ;;
     notes) look || stop "Can't reach GitHub right now."; if [ -n "$NEW" ]; then notes; else echo "Already up to date: version $HAVE."; fi ;;
     status) look || true; echo "here: $HAVE"; echo "out:  ${NEW:-nothing newer}"; [ -z "$UNSIGNED" ] || echo "not signed by us, ignored: $UNSIGNED" ;;
-    check) look || { log "can't reach GitHub"; exit 0; }
+    check) [ ! -d "$HOME/Applications/Mighty Workflow.app" ] || rm -rf "$HOME/Applications/Mighty MacMini.app"      # its name before 1.5.0. Not during the update, which may have to go back
+      look || { log "can't reach GitHub"; exit 0; }
       if [ -z "$NEW" ]; then rm -f "$STATE/news"; [ -z "$UNSIGNED" ] || log "ignored $UNSIGNED: not signed by us"; exit 0; fi
       local head; head="$(notes | sed -n 's/^- \*\*\([^*]*\)\*\*.*/\1/p' | tr '\n' ' ')"; printf '%s\n%s\n' "$NEW" "$head" > "$STATE/news"
       [ "$(cat "$STATE/told" 2>/dev/null)" != "$NEW" ] || exit 0
-      text="Version $NEW of your Mighty MacMini setup is out. $head"
-      if new_terms; then echo "$NEW" > "$STATE/waiting"; text+="It has a new disclaimer for you to accept. At your MacMini or over Screen Sharing: press Command and Space, type Mighty MacMini, and press Return. It does the update with you."; else text+="To get it, say \"update my Mini\" to Claude."; fi
+      text="Version $NEW of your Mighty Workflow for Claude setup is out. $head"
+      if new_terms; then echo "$NEW" > "$STATE/waiting"; text+="It has a new disclaimer for you to accept. At your MacMini or over Screen Sharing: press Command and Space, type Mighty Workflow, and press Return. It does the update with you."; else text+="To get it, say \"update my Mini\" to Claude."; fi
       "$HOME/system/bin/notify" "$text" && echo "$NEW" > "$STATE/told" ;;
   esac; }
 main "$@"; exit      # read in full before it starts, because an update replaces this file

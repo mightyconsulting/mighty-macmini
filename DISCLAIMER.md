@@ -1,6 +1,6 @@
 # USE THIS AT YOUR OWN RISK
 
-**We make no claims, promises or guarantees that Mighty MacMini, or this way of working with Claude, is safe, secure, or right for you, your
+**We make no claims, promises or guarantees that Mighty Workflow for Claude, or this way of working with Claude, is safe, secure, or right for you, your
 business or your data. It is free, it comes as is, and what happens when you use it is on you.**
 
 ## What you're taking on
@@ -29,11 +29,11 @@ business or your data. It is free, it comes as is, and what happens when you use
 
 ## THE LEGAL PART: YOU GIVE UP SOME RIGHTS HERE, SO READ IT
 
-When you accept this at setup, or use Mighty MacMini, you agree to all of it. "We" and "us" mean THC Provisions LLC, including its Mighty Consulting
-business, its owners, managers, employees and contractors, and anyone who contributes to this project. You get Mighty MacMini for free, and these
+When you accept this at setup, or use Mighty Workflow for Claude (called Mighty MacMini before version 1.5.0), you agree to all of it. "We" and "us" mean THC Provisions LLC, including its Mighty Consulting
+business, its owners, managers, employees and contractors, and anyone who contributes to this project. You get Mighty Workflow for Claude for free, and these
 terms are part of the deal. You're at least 18, and if you set it up for a business or another person, you have the right to agree for them.
 
-**1. NO WARRANTY. MIGHTY MACMINI IS PROVIDED "AS IS", "AS AVAILABLE" AND WITH ALL FAULTS. WE GIVE NO WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
+**1. NO WARRANTY. MIGHTY WORKFLOW FOR CLAUDE IS PROVIDED "AS IS", "AS AVAILABLE" AND WITH ALL FAULTS. WE GIVE NO WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
 ANY IMPLIED WARRANTY OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE OR NONINFRINGEMENT, AND ANY WARRANTY THAT IT IS SAFE, SECURE, ACCURATE,
 RELIABLE OR FREE OF ERRORS.**
 
@@ -41,7 +41,7 @@ RELIABLE OR FREE OF ERRORS.**
 DIDN'T THINK OF.**
 
 **3. WE ARE NOT LIABLE, EVEN IF WE WERE NEGLIGENT. TO THE FULLEST EXTENT THE LAW ALLOWS, YOU RELEASE US FROM, AND WE ARE NOT LIABLE FOR, ANY CLAIM, LOSS OR
-DAMAGE THAT COMES FROM MIGHTY MACMINI, FROM USING IT OR NOT BEING ABLE TO USE IT, OR FROM ANYTHING CLAUDE DOES OR FAILS TO DO. THIS INCLUDES CLAIMS CAUSED
+DAMAGE THAT COMES FROM MIGHTY WORKFLOW FOR CLAUDE, FROM USING IT OR NOT BEING ABLE TO USE IT, OR FROM ANYTHING CLAUDE DOES OR FAILS TO DO. THIS INCLUDES CLAIMS CAUSED
 IN WHOLE OR IN PART BY OUR OWN NEGLIGENCE, AND CLAIMS FOR BREACH OF CONTRACT, BREACH OF WARRANTY, STRICT LIABILITY OR ANYTHING ELSE. IT INCLUDES LOST OR
 EXPOSED DATA, SECURITY BREACHES, LOST MONEY, PROFIT OR BUSINESS, CHARGES FROM OTHER SERVICES, AND ANY INDIRECT, SPECIAL, INCIDENTAL, CONSEQUENTIAL,
 EXEMPLARY OR PUNITIVE DAMAGES, EVEN IF WE KNEW THEY COULD HAPPEN.**
@@ -52,10 +52,10 @@ EXEMPLARY OR PUNITIVE DAMAGES, EVEN IF WE KNEW THEY COULD HAPPEN.**
 
 **6. This is the only promise.** Nothing we say anywhere else, like in the README, on our website, in a video or in a message, is a warranty or changes this.
 
-**7. Not advice, not endorsed.** Nothing here is legal, security or other professional advice. Mighty MacMini is not made, reviewed or endorsed by Anthropic,
+**7. Not advice, not endorsed.** Nothing here is legal, security or other professional advice. Mighty Workflow for Claude is not made, reviewed or endorsed by Anthropic,
 Apple, GitHub or 1Password. Their own terms apply to what you use of theirs.
 
-**8. Texas law.** Texas law applies, and any claim about Mighty MacMini has to be brought in the state or federal courts in Texas.
+**8. Texas law.** Texas law applies, and any claim about Mighty Workflow for Claude has to be brought in the state or federal courts in Texas.
 
 **9. If part of this doesn't hold up.** Some laws don't allow some of these limits. Where that's so, the limit applies as far as the law allows, and the
 rest still applies. Nothing here limits what the law says can't be limited.

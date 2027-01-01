@@ -71,7 +71,7 @@ the item's name. You use it from there. The one exception is the key that connec
      `~/system/bin/signin-page status`; if it's off, `signin-page on` says why. HTTPS Certificates off? They turn them on in Tailscale's admin console and you run it again. Then have them open the link on their phone once and
      renew, so they've seen it. They don't have to save it: the alert has the link.
    - **Full Disk Access:** `~/system/bin/bridge-app check`. If it's off, say once that turning it on lets you open everything on this Mini, also Desktop, Documents, Mail and Messages, and that it's up to them.
-     If they want it: `~/system/bin/on-screen ~/system/bin/bridge-app access`. It counts after the next restart of the bridge, which ends this session too, so they do that last, by opening Mighty MacMini at the Mini.
+     If they want it: `~/system/bin/on-screen ~/system/bin/bridge-app access`. It counts after the next restart of the bridge, which ends this session too, so they do that last, by opening Mighty Workflow at the Mini.
 2. **Lock the way in.** Why: whoever gets into their Claude account can reach this Mini. Ask them to turn on **Require trusted devices** at https://claude.ai/settings/account (on a Team or Enterprise plan,
    an owner turns it on), and two-step sign-in on the email account they use for Claude, on GitHub and on their password manager.
 3. **Alerts.** Why: the Mini tells them when the bridge is down or their sign-in is about to run out. Ask where they want them: Slack, email, or a free phone app. More than one is fine.
@@ -94,7 +94,7 @@ the item's name. You use it from there. The one exception is the key that connec
 
 Something from step 1 still open? Ask now when they'll be at the Mini.
 
-End with what they need day to day (README, "Day to day"), in a few lines. Also: the sign-in runs out about every 4 weeks and they'll get an alert with what to do, from their phone. If something ever needs them at the Mini, they open Mighty MacMini there: Command and Space, type Mighty MacMini, Return.
+End with what they need day to day (README, "Day to day"), in a few lines. Also: the sign-in runs out about every 4 weeks and they'll get an alert with what to do, from their phone. If something ever needs them at the Mini, they open Mighty Workflow there: Command and Space, type Mighty Workflow, Return.
 Then run `setup.sh check`, and tell them anything that isn't right.
 
 **Now the work.** Say they're all set, and ask what they'd like to hand off first. If they mentioned something earlier, offer that.
