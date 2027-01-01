@@ -4,7 +4,7 @@
 
 Claude lives on a MacMini, runs 24/7, and keeps working even when your other devices are offline. We built it to run our own company, and now it's free.
 
-> **Use it at your own risk.** Claude works on its own and can make mistakes. We make no claims about the safety or security of this setup. Read the [disclaimer](DISCLAIMER.md) before you run it.
+> **Use it at your own risk.** Claude works on its own and can make mistakes. We make no claims about the safety or security of this setup. Read the [disclaimer](DISCLAIMER.md) before you run it. It still uses our old name, Mighty MacMini.
 
 ## Full access to everything
 

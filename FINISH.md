@@ -102,4 +102,4 @@ Then run `setup.sh check`, and tell them anything that isn't right.
 To show them something you built: with Tailscale, `tailscale serve` gives a private link to something running on the Mini, for their own devices only. Never use `funnel`, which
 makes it public.
 
-Never answer the disclaimer in `setup.sh` for them. If it comes up, they read it and type it themselves.
+Never answer the disclaimer for them. In `setup.sh` they read it and type it themselves. For an update, you show them all of it and they answer in the session (`mighty-update terms`).

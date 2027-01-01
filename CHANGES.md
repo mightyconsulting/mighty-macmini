@@ -4,7 +4,7 @@
 
 - **A new name: Mighty MacMini is now Mighty Workflow for Claude.** Apple uses almost the same name in an ad. Your setup works the same way.
 - The app on your MacMini is called Mighty Workflow now. The old one goes away by itself within a day or so.
-- The disclaimer has the new name too, so you're asked to accept it again. Nothing else in it changed.
+- **You can accept a new disclaimer in chat.** If it ever changes, Claude shows it to you and you answer there. No trip to your MacMini. It hasn't changed this time.
 
 ## 1.4.1 (December 31, 2026)
 

@@ -39,7 +39,9 @@ before() {
 
 agree() {      # before anything on this Mac changes. Asked once, and again only if the disclaimer changes
   local f="$HOME/system/disclaimer-accepted.md" a=""; if cmp -s "$HERE/DISCLAIMER.md" "$f"; then return 0; fi
-  say "Before you start, read this"
+  if [ "${1:-}" = update ] && [ -f "$f" ] && [ -n "${MIGHTY_AGREED:-}" ]; then      # a changed one, which Claude showed them in a session (mighty-update terms). The first one is always accepted here, by a person
+    cp "$HERE/DISCLAIMER.md" "$f"; echo "$(date '+%Y-%m-%d %H:%M:%S %Z') answered \"$MIGHTY_AGREED\" in a Claude session" >> "$HOME/system/disclaimer-accepted.log"; return 0; fi
+  say "Before you start, read this"; echo "Mighty MacMini is the old name of Mighty Workflow for Claude."; echo
   local w; w="$(tput cols 2>/dev/null || echo 80)"; [ "$w" -le 100 ] || w=100      # each paragraph as one line, then broken at the window's width
   sed -E 's/^#+ //; s/\*\*//g; s/\[([^]]*)\]\([^)]*\)/\1/g' "$HERE/DISCLAIMER.md" | awk '/^$/ {if (p) print p; p=""; print; next} /^(- |[0-9]+\. )/ {if (p) print p; p=$0; next} {sub(/^ +/, ""); p = p ? p " " $0 : $0} END {if (p) print p}' | fold -s -w "$w"
   printf '\n\033[1mThat is the whole disclaimer. Scroll up and read it.\nIf you accept all of it, including that we are not\nliable even if we were negligent, type: I agree\033[0m\n> '; read -r a || true
@@ -274,7 +276,7 @@ case "${1:-all}" in
   all|basic|full) before; agree; if [ "${1:-all}" = all ]; then choose; else choose "$1"; fi; tools; power; signin; files; app; basic || access; bridge; jobs; known; basic || here; sleep 5; check
     printf '\n\033[1mClaude lives on your MacMini now.\033[0m Open the Claude app on your phone, go to Code, pick your MacMini under Devices (it is called %s) and say:\n\n    Finish my setup\n\n' "$(hostname -s)" ;;
   files) agree; choose; files; known ;;
-  update) agree; choose; tools; files; app; bridge; jobs; known ;;
+  update) agree update; choose; tools; files; app; bridge; jobs; known ;;
   here) if basic; then stop "this is part of the full setup: ./setup.sh full"; fi; here ;;
   check|remove) "$1" ;;
   *) sed -n '2,13p' "$0"; exit 2 ;;

@@ -114,7 +114,12 @@ echo "Updates"
   git -C "$M" verify-tag refs/mighty/v9.1.0 >/dev/null 2>&1; ok "(git by itself would have taken it)" "$? $(cat "$T/state/pgp")" "0 ran"; git -C "$M" config --unset gpg.program; undo 9.1.0
   git -C "$O" update-ref refs/tags/v9.1.0 "$(git -C "$O" rev-parse v5.0.0)"; "$U" apply >/dev/null 2>&1; ok "refuses an old one with a new name" "$? $(state)" "1 $was"; undo 9.1.0
   git -C "$O" checkout -q v5.0.0 2>/dev/null; "$U" apply >/dev/null 2>&1; ok "never goes to an older one" "$? $(state)" "0 $was"; git -C "$O" checkout -q main
-  echo more >> "$O/DISCLAIMER.md"; version 9.2.0; sign ours v9.2.0; out="$("$U" apply </dev/null 2>&1)"; ok "a new disclaimer waits for a person" "$? $(state) $(echo "$out" | grep -c 'only the owner')" "1 $was 1"; undo 9.2.0
+  echo more >> "$O/DISCLAIMER.md"; version 9.2.0; sign ours v9.2.0; out="$("$U" apply </dev/null 2>&1)"; ok "a new disclaimer waits for the owner" "$? $(state) $(echo "$out" | grep -c 'only the owner')" "1 $was 1"
+  "$U" apply --agreed "I agree" </dev/null >/dev/null 2>&1; ok "and can't be accepted before it was shown" "$? $(state)" "1 $was"
+  ok "shows all of it" "$("$U" terms | shasum)" "$(shasum < "$O/DISCLAIMER.md")"
+  "$U" apply --agreed "sure" </dev/null >/dev/null 2>&1; ok "only takes \"I agree\"" "$? $(state)" "1 $was"
+  echo changed >> "$O/DISCLAIMER.md"; git -C "$O" tag -d v9.2.0 >/dev/null; version 9.2.1; sign ours v9.2.1; "$U" apply --agreed "I agree" </dev/null >/dev/null 2>&1; ok "not for a text that changed since" "$? $(state)" "1 $was"
+  undo 9.2.1
   touch "$O/bin/broken"; sed -i '' 's/^jobs() {/jobs() { false/' "$O/setup.sh"; version 9.3.0; sign ours v9.3.0; out="$("$U" apply </dev/null 2>&1)"; ok "goes back when it stops halfway" "$? $(state) $(echo "$out" | grep -c 'back on 9.0.0')" "1 $was 1"; undo 9.3.0
   echo 'exit 1' > "$O/bin/watchdog.sh"; sed -i '' 's/<integer>11</<integer>12</' "$O/setup.sh"; echo "BAD RULE" >> "$O/templates/system-CLAUDE.md"; version 9.4.0; sign ours v9.4.0
   out="$("$U" apply </dev/null 2>&1)"; ok "goes back when something no longer works" "$? $(state) $(echo "$out" | grep -c 'watchdog sees no problem')" "1 $was 1"
@@ -122,6 +127,7 @@ echo "Updates"
   cp "$M/bin/mighty-update" "$U"; undo 9.4.0; "$U" check >/dev/null; ok "the next day it goes back" "$(cat "$ST/version") $(git -C "$M" rev-parse HEAD) $(grep -c 'BAD RULE' "$HOME/system/CLAUDE.md") $([ -e "$ST/going" ] && echo yes)" "$was2 $(git -C "$O" rev-parse v9.0.0^{commit}) 0 "
   cp "$M/bin/mighty-update" "$U"      # going back brought the sabotaged one back
   fake pmset 'echo no'; rm -f "$T/state/power"; version 9.5.0; sign ours v9.5.0; out="$("$U" apply </dev/null 2>&1)"; ok "what was broken before doesn't count against it" "$? $(cat "$ST/version") $(echo "$out" | grep -c 'before the update either')" "0 9.5.0 1"
+  echo more >> "$O/DISCLAIMER.md"; version 9.6.0; sign ours v9.6.0; "$U" terms >/dev/null; "$U" apply --agreed "I agree" </dev/null >/dev/null 2>&1; ok "accepted in a session: updates, and keeps what was agreed to" "$? $(cat "$ST/version") $(cmp -s "$O/DISCLAIMER.md" "$HOME/system/disclaimer-accepted.md" && tail -1 "$HOME/system/disclaimer-accepted.log" | grep -c 'in a Claude session')" "0 9.6.0 1"; cp "$HERE/DISCLAIMER.md" "$HOME/system/disclaimer-accepted.md"
   mv "$O" "$O.away"; "$U" check; ok "no network: quiet, tries again tomorrow" "$?" 0; "$U" apply >/dev/null 2>&1; ok "and says so when asked" "$?" 1
   exit $bad
 ); bad=$((bad+$?))

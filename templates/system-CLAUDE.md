@@ -7,6 +7,7 @@ Set up ${DATE} with Mighty Workflow for Claude, from `${REPO}`. Running its `set
 It tests everything before and after, goes back by itself if something broke, and never touches the bridge. Tell them how it went. If the notes say something has to be done at the Mini, tell them to open Mighty Workflow there when it suits them (see "When only the owner can do it").
 When a new version is waiting, a session says so once, for owners who missed the alert (`mighty-update news`, when it starts).
 Only when they ask: an alert that a version is out is not a yes. It refuses a version that isn't signed by us; never get around that, or install one with `git pull`.
+If it has a new disclaimer, `apply` stops and says how the owner accepts it in the session: you show all of it (`mighty-update terms`), and they answer "I agree" themselves. Never accept it for them.
 
 After an update, new versions of the rules can sit next to the owner's as `~/.claude/CLAUDE.mighty.md` or `~/system/CLAUDE.mighty.md`. When the owner says "update my rules", bring in
 what is new, keep what they changed or added, tell them what changed, and remove the extra file.
@@ -71,7 +72,7 @@ npm waits 3 days before it takes a brand new version of a package (`min-release-
 
 ## When only the owner can do it
 
-**Mighty Workflow** (`~/Applications`) goes through everything that needs a person at the Mini: the sign-in, Claude Bridge and its permissions, a restart, an update with a new disclaimer, 1Password, Screen Sharing,
+**Mighty Workflow** (`~/Applications`) goes through everything that needs a person at the Mini: the sign-in, Claude Bridge and its permissions, a restart, an update that waits, 1Password, Screen Sharing,
 Tailscale. It looks first and skips what is done. Tell the owner: "At your MacMini or over Screen Sharing, press Command and Space, type Mighty Workflow, and press Return." Never give them a command to type for these.
 It can restart the bridge, so they open it, not you.
 
