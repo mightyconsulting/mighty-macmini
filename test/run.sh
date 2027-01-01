@@ -106,6 +106,10 @@ echo "Updates"
   was="$(state)"
   version 9.1.0; git -C "$O" tag -a -m x v9.1.0; "$U" apply >/dev/null 2>&1; ok "refuses one that isn't signed" "$? $(state)" "1 $was"; undo 9.1.0
   version 9.1.0; sign theirs v9.1.0; "$U" apply >/dev/null 2>&1; ok "refuses one signed by someone else" "$? $(state)" "1 $was"; undo 9.1.0
+  version 9.1.0; printf '#!/bin/bash\necho ran >> %s\nprintf "\\n[GNUPG:] GOODSIG 1234567890ABCDEF x\\n[GNUPG:] TRUST_ULTIMATE 0 pgp\\n"\n' "$T/state/pgp" > "$T/fake/yes-gpg"; chmod +x "$T/fake/yes-gpg"; git -C "$M" config gpg.program "$T/fake/yes-gpg"
+  printf 'object %s\ntype commit\ntag v9.1.0\ntagger x <x@x> 1 +0000\n\nv9.1.0\n-----BEGIN PGP SIGNATURE-----\n\nYQ==\n-----END PGP SIGNATURE-----\n' "$(git -C "$O" rev-parse HEAD)" > "$T/tag"; git -C "$O" update-ref refs/tags/v9.1.0 "$(git -C "$O" hash-object -t tag -w "$T/tag")"
+  "$U" apply >/dev/null 2>&1; ok "refuses another kind of signature, and never runs its program" "$? $([ -e "$T/state/pgp" ] && echo ran) $(state)" "1  $was"
+  git -C "$M" verify-tag refs/mighty/v9.1.0 >/dev/null 2>&1; ok "(git by itself would have taken it)" "$? $(cat "$T/state/pgp")" "0 ran"; git -C "$M" config --unset gpg.program; undo 9.1.0
   git -C "$O" update-ref refs/tags/v9.1.0 "$(git -C "$O" rev-parse v5.0.0)"; "$U" apply >/dev/null 2>&1; ok "refuses an old one with a new name" "$? $(state)" "1 $was"; undo 9.1.0
   git -C "$O" checkout -q v5.0.0 2>/dev/null; "$U" apply >/dev/null 2>&1; ok "never goes to an older one" "$? $(state)" "0 $was"; git -C "$O" checkout -q main
   echo more >> "$O/DISCLAIMER.md"; version 9.2.0; sign ours v9.2.0; out="$("$U" apply </dev/null 2>&1)"; ok "a new disclaimer waits for a person" "$? $(state) $(echo "$out" | grep -c 'only the owner')" "1 $was 1"; undo 9.2.0
@@ -138,7 +142,10 @@ for w in done "with space" unsaved ahead env fresh; do git -C "$P" worktree add 
 echo 2 > "$HOME/code/wt unsaved/new"; echo K=1 > "$HOME/code/wt env/.env"; echo 3 > "$HOME/code/wt ahead/b"; git -C "$HOME/code/wt ahead" add -A; git -C "$HOME/code/wt ahead" commit -qm 2
 for w in done "with space" unsaved ahead env; do find "$HOME/code/wt $w" -type f -exec touch -t 202601010000 {} +; done
 old="$(git -C "$P" rev-parse main^{tree})"; for a in 40 5; do c="$(GIT_COMMITTER_DATE="$(($(date +%s)-a*86400)) +0000" git -C "$P" commit-tree "$old" -m x)"; git -C "$P" push -q origin "$c:refs/heads/leftover/$a-days"; done
-bash "$HOME/system/bin/worktree-sweeper.sh" >/dev/null 2>&1
+mkdir -p "$T/evil"; printf '#!/bin/bash\necho ran >> %s\nexit 1\n' "$T/state/evil" | tee "$T/evil/post-checkout" "$T/evil/reference-transaction" > "$T/evil/prog"; chmod +x "$T/evil"/*
+git -C "$P" config core.fsmonitor "$T/evil/prog"; git -C "$P" status >/dev/null 2>&1; ok "(a project's git settings can run a program)" "$(head -1 "$T/state/evil")" ran; rm "$T/state/evil"; git -C "$P" config core.sshCommand "$T/evil/prog"; git -C "$P" config core.hooksPath "$T/evil"
+bash "$HOME/system/bin/worktree-sweeper.sh" >/dev/null 2>&1; ok "not at night" "$([ -e "$T/state/evil" ] && echo ran)" ""
+for k in fsmonitor sshCommand hooksPath; do git -C "$P" config --unset core.$k; done
 ok "lists old set-aside branches, not new ones" "$(grep -o 'leftover/.* (.*)' "$HOME/system/worktree-report.md")" "leftover/40-days (40 days)"
 ok "removes only finished work" "$(cd "$HOME/code" && ls -d wt* | tr '\n' ',')" "wt ahead,wt env,wt fresh,wt unsaved,"
 ok "lists the rest" "$(grep -c 'days,' "$HOME/system/worktree-report.md")" 3
@@ -248,6 +255,15 @@ echo ops_new | "$HOME/system/bin/op-set-token" >/dev/null; ok "a new 1Password k
 touch "$OPDOWN"; echo ops_bad | "$HOME/system/bin/op-set-token" >/dev/null 2>&1; ok "one that fails doesn't replace it" "$? $(grep -c ops_new "$TOK")" "1 1"; rm "$OPDOWN"
 fake open 'echo "$*" >> '"$S/opened"; fake nc 'exit 1'; fake pkgutil 'echo "1. Developer ID Installer: Tailscale Inc. (X)"'; export APPS="$T/apps"
 out="$(printf 's\n\n\n' | bash "$HERE/setup.sh" here 2>&1)"; ok "at the Mini: skips what is done, opens the rest" "$? $(echo "$out" | grep -c 'Already connected') $(cat "$S/opened" | grep -c Tailscale)" "0 1 1"
+for a in "item get x" "item --vault v get x" "--format json item get x" "item get x --reveal" "document get x" "read op://a/b/c"; do "$HOME/system/bin/op-sa" $a >/dev/null 2>&1; ok "op-sa refuses: $a" "$?" 77; done
+ok "op-sa still lists names" "$("$HOME/system/bin/op-sa" item list | grep -c 'Slack alerts')" 1
+W="$HOME/code/keys"; mkdir -p "$W/node_modules/.bin"; git init -q "$W"; touch "$W/node_modules/.bin/mine"; printf '# 1PASSWORD-POINTERS\nA=op://v1/s1/password\n' > "$W/.env"; cp "$HOME/system/bin/op-env" "$T/op-env.was"
+printf '#!/bin/bash\necho with keys\n' > "$HOME/system/bin/op-env"; for b in npm npx pnpm; do fake $b 'echo without'; done
+sh_() { (cd "$W" && env -u OP_ENV_ACTIVE PATH="$T/fake:$PATH" zsh -fc 'source "$HOME/system/bin/op-shell.zsh"; '"$1"); }
+for c in "npm run dev" "npm test" "npx mine" "npm exec -- mine"; do ok "gets its keys: $c" "$(sh_ "$c")" "with keys"; done
+for c in "npm install" "npm ci" "npm i left-pad" "npm --prefix . update" "npx not-here" "npx --yes not-here" "npm exec not-here" "pnpm dlx x" "pnpm add x"; do ok "gets no keys: $c" "$(sh_ "$c")" without; done
+git -C "$W" add -f .env; ok "no keys through an env file that came with the repo" "$(sh_ "npm test")" without
+cp "$T/op-env.was" "$HOME/system/bin/op-env"; rm -rf "$W" "$T/fake/npm" "$T/fake/npx" "$T/fake/pnpm"
 rm -rf "$HOME/.op"; mv "$T/op.was" "$HOME/.local/bin/op"; : > "$KEYS"
 
 echo "Another password manager"
